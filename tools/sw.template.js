@@ -20,6 +20,7 @@ self.addEventListener('install', e => e.waitUntil((async () => { const box = awa
 self.addEventListener('activate', e => e.waitUntil((async () => { const box = await caches.open(BOX), good = new Set(Object.keys(FILES).map(key)); for (const r of await box.keys()) if (!good.has(r.url)) await box.delete(r); await self.clients.claim(); })()));
 self.addEventListener('message', e => { if (e.data === 'take over') self.skipWaiting(); if (e.data === 'keep') e.waitUntil(rest()); });
 self.addEventListener('fetch', e => {
-  const u = new URL(e.request.url); if (e.request.method !== 'GET' || !u.href.startsWith(BASE)) return; const p = decodeURI(u.pathname.slice(new URL(BASE).pathname.length)) || 'index.html'; if (!FILES[p]) return;
-  e.respondWith((async () => { const box = await caches.open(BOX), hit = await box.match(key(p)); if (hit) return hit; try { const r = await fetchFile(p); e.waitUntil(box.put(key(p), r.clone())); return r; } catch { return fetch(e.request); } })());
+  const u = new URL(e.request.url); if (e.request.method !== 'GET' || !u.href.startsWith(BASE)) return; const p = decodeURI(u.pathname.slice(new URL(BASE).pathname.length)) || 'index.html'; if (p === 'phone-ok') { e.respondWith(new Response(null, { status: 204 })); return; } if (!FILES[p]) return;
+  e.respondWith((async () => { if (e.clientId && /\/phone\.html/.test((await self.clients.get(e.clientId))?.url || '')) { try { const r = await fetch(e.request.url, { cache: 'no-cache' }); if (r.ok) return r; } catch { /* then from here */ } }   // the phone as the controller: always the newest
+    const box = await caches.open(BOX), hit = await box.match(key(p)); if (hit) return hit; try { const r = await fetchFile(p); e.waitUntil(box.put(key(p), r.clone())); return r; } catch { return fetch(e.request); } })());
 });

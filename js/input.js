@@ -125,7 +125,7 @@ export class Input {
     // Steady hands are smoothed a lot, quick turns hardly at all: no tremor on the straights and no delay in the corners.
     steer = smooth(this.hands ??= {}, steer, dt);
     // The phone in the player's hands, when it is only the controller. Its page has already smoothed it.
-    { const f = this.far; if (f && now - f.t < 450) { if (Math.abs(this.ksteer) <= .001) steer = f.steer; gas = Math.max(gas, f.gas); brk = Math.max(brk, f.brk); } }
+    { const f = this.far; if (f && now - f.t < (f.keep || 450)) { if (Math.abs(this.ksteer) <= .001) steer = f.steer; gas = Math.max(gas, f.gas); brk = Math.max(brk, f.brk); } }
     const boost = this.boostOn;
     this.level(gas, brk); s.steer = steer; s.throttle = gas; s.brake = brk; s.boost = boost; s.drs = this.drsOn;
     this.knob.style.transform = `translateX(${steer * 100}%)`; return s;
