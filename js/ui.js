@@ -1,7 +1,7 @@
 // Everything written on the glass: menus, timing tower, results, standings. Knows how to show things, not what they mean.
 import { app, WEB, INSTALLED, APPLE } from './app.js';
 import { tr, many, low, page, LANG, CHOSEN, TONGUES } from './lang.js';
-import { TEAMS, DRIVERS, ME } from './field.js';
+import { TEAMS, DRIVERS, ME, COATS, LIVERIES, coatOf, wearing } from './field.js';
 import { CIRCUITS, ALL, SKY, rounds, drivers, teams, place } from './season.js';
 import { TYRES } from './car.js';
 import { RIBBON } from './ribbons.js';
@@ -12,8 +12,9 @@ export const fmt = t => t == null || !isFinite(t) ? '–:––.–––' : `${
 export const text = (id, v) => { const n = typeof id === 'string' ? $(id) : id; if (n.textContent !== v) n.textContent = v; };
 export const el = (tag, cls, txt) => { const n = document.createElement(tag); if (cls) n.className = cls; if (txt != null) n.textContent = txt; return n; };
 /** A colour bar that can be told from the row it sits on. */
-const bar = team => { const n = el('span', 'bar'), t = TEAMS[team]; n.style.background = dotColour(team); return n; };
-export const dotColour = team => { const t = TEAMS[team]; return ['#1a1b20', '#123a8c', '#ecebe6', '#d5d9dc'].includes(t.base) ? t.second : t.base; };
+const bar = q => { const n = el('span', 'bar'); n.style.background = dotColour(q); return n; };
+/** The colour that stands for a car on the map and in the tables. q: a team, or somebody who drives for it. Too dark or too pale to be seen, and the second colour speaks for it. */
+export const dotColour = q => { const t = COATS[coatOf(typeof q === 'object' ? { team: q.team, paint: q.me ? undefined : q.paint ?? (q.d || q.c?.d)?.paint } : { team: q })], l = [1, 3, 5].reduce((s, i, k) => s + parseInt(t.base.slice(i, i + 2), 16) / 255 * [.3, .59, .11][k], 0); return t.mark || (l < .2 || l > .88 ? t.second : t.base); };
 const SHORT = { southlake: 'STH', jiangnan: 'JIA', isebay: 'ISE', palms: 'PLM', ileverte: 'VRT', riviera: 'RIV', valles: 'VAL', murtal: 'MUR', midlands: 'MID', ardennes: 'ARD', danubia: 'DAN', dunes: 'DUN', brianza: 'BRI', meseta: 'MST', caspian: 'CAS', straits: 'STR', redhill: 'RED', altiplano: 'ALT', represa: 'REP', mojave: 'MOJ', pearl: 'PRL', marsa: 'MRS', sahra: 'SAH' };
 const km = m => (m / 1000).toFixed(3) + ' km';
 
@@ -64,7 +65,12 @@ export class UI {
   home(o) {
     const put = (id, at, title, sub, done) => { const n = $(id); n.replaceChildren(outline(at), el('b', '', title), el('span', '', sub)); n.classList.toggle('done', !!done); };
     $('carry').hidden = !o.carry; if (o.carry) put('carry', o.carry.at, o.carry.title, o.carry.text); put('t-season', o.seasonAt, tr('Championship'), o.season); $('t-season').classList.toggle('lead', !o.carry); put('play', o.raceAt, tr('Race'), o.race); put('hot', o.trialAt, tr('Time trial'), o.trial); $('t-mate').hidden = !o.mates; if (o.mates) { put('t-mate', o.raceAt, tr('With friends'), o.mates); const s = document.createElementNS(SVG, 'svg'); s.setAttribute('viewBox', '0 0 48 48'); s.setAttribute('class', 'two'); s.innerHTML = '<path d="M4 31v-5a11 11 0 0 1 22 0v5H15.500l-2.500-6h13"/><path d="M27.500 15.700A11 11 0 0 1 44 25.200V31H33.500L31 25h13"/>'; $('t-mate').firstChild.replaceWith(s); } put('t-day', o.dayAt, tr('Today'), o.day, o.dayDone);
+    { const l = LIVERIES[wearing()]; $('h-paint').firstElementChild.style.background = `linear-gradient(180deg,${l.base} 0 62%,${l.second} 62% 86%,${l.trim} 86%)`; }
     const L = o.licence; text('h-grade', String(L.grade + 1)); text('h-lic', L.name); requestAnimationFrame(() => $('h-who').style.setProperty('--p', Math.max(.02, L.part)));
+  }
+  /** The ten liveries: each a slab of its own three colours. */
+  paints() {
+    const at = wearing(), n = $('x-coats'); if (!n.childElementCount) n.replaceChildren(...LIVERIES.map((l, i) => { const b = el('button', 'coat'), s = el('span', 'slab'); s.style.background = `linear-gradient(180deg,${l.base} 0 62%,${l.second} 62% 86%,${l.trim} 86%)`; b.dataset.do = 'coat'; b.dataset.i = i; b.append(s, el('b', '', l.name)); return b; })); [...n.children].forEach((b, i) => { b.classList.toggle('on', i === at); b.setAttribute('aria-pressed', String(i === at)); });
   }
   pick(id, cells, best, dir, goal = {}) {
     const C = CIRCUITS[id], R = RIBBON[id]; if (this.picked !== id) { this.picked = id; if (dir) this.replay('pick'); }
@@ -86,7 +92,7 @@ export class UI {
     if (this.tab === 'Past') { T.replaceChildren(...[...this.past].reverse().map(q => { const r = el('div', 'row' + (q.pos === 1 ? ' me' : '')); r.append(el('b', '', tr`Season ${q.year}`), el('span', 'nm', { medium: tr('Medium'), hard: tr('Hard'), expert: tr('Expert'), champion: tr('Champion') }[q.level] || ''), el('i', 'r', many(q.wins, '{0} win', '{0} wins')), el('b', 'r', place(q.pos))); return r; })); T.scrollTop = 0; return; }
     if (this.tab === 'Season') { requestAnimationFrame(() => this.chart(S)); return; }
     if (this.tab === 'Teams') { T.replaceChildren(...teams(S).map(d => { const r = el('div', 'row' + (d.me ? ' me' : '')); r.append(el('span', 'p', d.pos), bar(d.i), el('span', 'nm', d.name), el('b', 'r', d.pts)); return r; })); return; }
-    const list = rows.map(d => { const r = el('div', 'row' + (d.me ? ' me' : '')), n = el('span', 'nm', d.name + ' '); n.append(el('i', '', TEAMS[d.team].name)); r.append(el('span', 'p', d.pos), bar(d.team), n, el('i', 'r', d.last ? '+' + d.last : ''), el('b', 'r', d.pts)); return r; }); T.replaceChildren(...list);
+    const list = rows.map(d => { const r = el('div', 'row' + (d.me ? ' me' : '')), n = el('span', 'nm', d.name + ' '); n.append(el('i', '', TEAMS[d.team].name)); r.append(el('span', 'p', d.pos), bar(d), n, el('i', 'r', d.last ? '+' + d.last : ''), el('b', 'r', d.pts)); return r; }); T.replaceChildren(...list);
     const mine = list[me.pos - 1]; T.scrollTop = Math.max(0, mine.offsetTop - T.offsetTop - T.clientHeight / 2 + 14);
   }
   pips(S, id = 's-pips') { $(id).classList.toggle('long', rounds(S).length > 12); return rounds(S).map((id, i) => { const r = S.results[i], n = el('span', r ? 'ok' : i === (S.round ?? -1) ? 'on' : ''), p = r ? r.o.indexOf('me') + 1 : 0; const rain = !p && S.sky[i] && SKY[S.sky[i]] && (SKY[S.sky[i]].water || SKY[S.sky[i]].live); if (p && p < 4) n.classList.add('top'); if (rain) n.classList.add('wet'); n.append(el('b', '', p ? 'P' + p : rain ? tr('Rain') : ' '), SHORT[id]); return n; }); }
@@ -94,15 +100,15 @@ export class UI {
   chart(S) {
     const c = $('s-chart'), W = c.clientWidth, H = c.clientHeight, D = Math.min(3, devicePixelRatio || 1); if (!W) return; c.width = W * D; c.height = H * D; const x = c.getContext('2d'); x.scale(D, D); const n = S.results.length, now = drivers(S), show = [...new Set([...now.slice(0, 5), now.find(d => d.me)])], at = Array.from({ length: n + 1 }, (_, k) => new Map(drivers(S, k).map(d => [d.id, d.pts]))), top = Math.max(25, now[0].pts), n8 = rounds(S).length, X = k => 10 + k * (W - 96) / n8, Y = p => H - 26 - p / top * (H - 46);
     x.font = `500 13px ${FACE}`; x.fillStyle = '#636163'; x.strokeStyle = 'rgba(32,30,32,.14)'; x.lineWidth = 1; for (let k = 1; k <= n8; k++) { x.beginPath(); x.moveTo(X(k), 12); x.lineTo(X(k), H - 24); x.stroke(); x.textAlign = 'center'; const step = Math.ceil(34 / ((W - 96) / n8)); if (k % step === (n8 % step)) x.fillText(SHORT[rounds(S)[k - 1]], X(k), H - 7); }
-    const ends = []; for (const d of show.reverse()) { x.strokeStyle = d.me ? '#A8265C' : dotColour(d.team); x.lineWidth = d.me ? 4 : 2; x.lineJoin = 'round'; x.beginPath(); at.forEach((m, k) => x[k ? 'lineTo' : 'moveTo'](X(k), Y(m.get(d.id)))); x.stroke(); ends.push({ y: Y(d.pts), d }); } ends.sort((a, b) => a.y - b.y); for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 15); x.textAlign = 'left'; for (const e of ends) { x.fillStyle = e.d.me ? '#A8265C' : '#201E20'; x.font = `600 14px ${FACE}`; x.fillText(`${e.d.me ? ME.name : e.d.code} ${e.d.pts}`, X(n) + 8, e.y + 4); }
+    const ends = []; for (const d of show.reverse()) { x.strokeStyle = d.me ? '#A8265C' : dotColour(d); x.lineWidth = d.me ? 4 : 2; x.lineJoin = 'round'; x.beginPath(); at.forEach((m, k) => x[k ? 'lineTo' : 'moveTo'](X(k), Y(m.get(d.id)))); x.stroke(); ends.push({ y: Y(d.pts), d }); } ends.sort((a, b) => a.y - b.y); for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 15); x.textAlign = 'left'; for (const e of ends) { x.fillStyle = e.d.me ? '#A8265C' : '#201E20'; x.font = `600 14px ${FACE}`; x.fillText(`${e.d.me ? ME.name : e.d.code} ${e.d.pts}`, X(n) + 8, e.y + 4); }
   }
-  grid(order, id, note, goal) { $('g-goal').hidden = !goal; $('grid').querySelector('.faces').hidden = true; $('grid').querySelector('.plate').hidden = false; text('g-where', note); text('g-goal', goal ? tr`Team target: ${low(goal)}` : ''); $('g-rows').replaceChildren(...order.map((q, i) => { const me = q === 'me', d = me ? ME : DRIVERS[q], r = el('div', 'row' + (me ? ' me' : d.man ? ' man' : '')); r.append(el('span', 'p', i + 1), bar(d.team), el('span', 'nm', d.name)); return r; })); }
+  grid(order, id, note, goal) { $('g-goal').hidden = !goal; $('grid').querySelector('.faces').hidden = true; $('grid').querySelector('.plate').hidden = false; text('g-where', note); text('g-goal', goal ? tr`Team target: ${low(goal)}` : ''); $('g-rows').replaceChildren(...order.map((q, i) => { const me = q === 'me', d = me ? ME : DRIVERS[q], r = el('div', 'row' + (me ? ' me' : d.man ? ' man' : '')); r.append(el('span', 'p', i + 1), bar(d), el('span', 'nm', d.name)); return r; })); }
   /** The strip under a replay. */
   reel(where, part, next) { text('y-where', where); $('y-bar').style.transform = `scaleX(${part.toFixed(4)})`; text('y-cam', { tv: tr('Television'), chase: tr('Behind'), heli: tr('Helicopter'), seat: tr('Cockpit') }[next]); }
   result(o) {
     $('r-film').hidden = !o.film;     text('r-title', o.title); text('r-sub', o.sub); text('r-note', o.note || ''); $('r-again').hidden = !o.again; text('r-next', o.next); $('r-goal').hidden = !o.goal; if (o.goal) { text('r-goal', o.goal.text); $('r-goal').classList.toggle('ok', o.goal.ok); }
     $('r-rows').replaceChildren(...o.rows.map((r, i) => { const n = el('div', 'row' + (r.me ? ' me' : r.man ? ' man' : '')); n.style.setProperty('--i', i); const up = r.start - r.pos;
-      n.append(el('span', 'p', r.pos), o.quali ? el('i', 'r', '') : el('i', up > 0 ? 'up' : up < 0 ? 'down' : '', up > 0 ? '▲' + up : up < 0 ? '▼' + -up : '–'), bar(r.team), el('span', 'nm', r.name), el('span', 'r', r.gapText), el('i', 'r' + (r.fastest ? ' fast' : ''), r.bestText), el('b', 'r', r.points ? '+' + r.points : '')); return n; })); requestAnimationFrame(() => { const T = $('r-rows'), m = T.querySelector('.me'); if (m) T.scrollTop = Math.max(0, m.offsetTop - T.offsetTop - T.clientHeight / 2 + 15); });
+      n.append(el('span', 'p', r.pos), o.quali ? el('i', 'r', '') : el('i', up > 0 ? 'up' : up < 0 ? 'down' : '', up > 0 ? '▲' + up : up < 0 ? '▼' + -up : '–'), bar(r), el('span', 'nm', r.name), el('span', 'r', r.gapText), el('i', 'r' + (r.fastest ? ' fast' : ''), r.bestText), el('b', 'r', r.points ? '+' + r.points : '')); return n; })); requestAnimationFrame(() => { const T = $('r-rows'), m = T.querySelector('.me'); if (m) T.scrollTop = Math.max(0, m.offsetTop - T.offsetTop - T.clientHeight / 2 + 15); });
     $('r-paid').hidden = !o.paid; if (!o.paid) return; $('r-items').replaceChildren(...o.items.map(([t, v]) => { const n = el('span', '', t); n.append(el('b', '', '+' + v)); return n; }));
     // The licence fills up from where it was; past a full bar it starts the next grade.
     const { before: a, after: b, up } = o.paid, f = $('r-bar').firstChild, say = L => { text('r-grade', L.name); text('r-left', L.next ? tr`${L.left} to ${low(L.next)}` : tr('The top of the list')); }, go = (w, ms) => { f.style.transition = ms ? `width ${ms}ms cubic-bezier(.3,0,.2,1)` : 'none'; f.style.width = w * 100 + '%'; }; say(a); go(a.part, 0); clearTimeout(this.pt); this.pt = setTimeout(() => { if (!up) { go(b.part, 1100); say(b); return; } go(1, 800); this.pt = setTimeout(() => { go(0, 0); say(b); void f.offsetWidth; go(b.part, 800); text('r-left', tr('Licence upgraded')); }, 900); }, 1300);
@@ -119,7 +125,7 @@ export class UI {
   twice(b, t) { if (this.asked === b) { this.calm(); return true; } this.calm(); this.asked = b; b.dataset.was = b.textContent; b.textContent = t; b.classList.add('sure'); this.askT = setTimeout(() => this.calm(), 3000); return false; }
   calm() { clearTimeout(this.askT); const b = this.asked; if (b) { b.textContent = b.dataset.was; b.classList.remove('sure'); } this.asked = null; }
   /** The whole field on the pause page. */
-  order(rows) { $('p-laps').className = 'two'; $('p-laps').replaceChildren(...rows.map((r, i) => { const n = el('div', 'row' + (r.me ? ' me' : r.c?.d?.man ? ' man' : '')); n.append(el('i', '', i + 1), bar(r.team), el('span', 'nm', r.me ? tr('You') : r.name), el('span', 'r', i && r.gap || '')); return n; })); }
+  order(rows) { $('p-laps').className = 'two'; $('p-laps').replaceChildren(...rows.map((r, i) => { const n = el('div', 'row' + (r.me ? ' me' : r.c?.d?.man ? ' man' : '')); n.append(el('i', '', i + 1), bar(r), el('span', 'nm', r.me ? tr('You') : r.name), el('span', 'r', i && r.gap || '')); return n; })); }
   laps(list, best) { $('p-laps').className = ''; $('p-laps').replaceChildren(...list.slice(-6).reverse().map(l => { const r = el('div', 'row'); r.append(el('i', '', l.n), el('span', '', fmt(l.t)), el('span', !l.ok ? 'down' : l.t === best ? 'fast' : '', !l.ok ? tr('Deleted') : l.t === best ? tr('Best') : '')); return r; })); }
   settings() {
     $('o-tabs').replaceChildren(...Object.keys(SETTINGS).map(t => { const b = el('button', '', tr(t)); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(this.page === t)); b.dataset.page = t; return b; }));
@@ -166,7 +172,7 @@ export class UI {
   tower(table, on) {
     $('tower').hidden = !on; if (!on) return; const me = table.findIndex(r => r.me);
     const n = table.length, see = 3, tall = 22, from = Math.max(0, Math.min(n - see, me - (see >> 1)));
-    table.forEach((r, i) => { let q = this.rows.get(r.id); if (!q) { const d = r.me ? ME : DRIVERS[r.id]; q = el('div', 'tr' + (r.me ? ' me' : r.id === this.rival ? ' riv' : d.man ? ' man' : '')); q.append(el('span', 'p'), bar(d.team), el('span', 'nm', d.name), el('span', 'gap')); $('tower').append(q); this.rows.set(r.id, q); q._i = i; }
+    table.forEach((r, i) => { let q = this.rows.get(r.id); if (!q) { const d = r.me ? ME : DRIVERS[r.id]; q = el('div', 'tr' + (r.me ? ' me' : r.id === this.rival ? ' riv' : d.man ? ' man' : '')); q.append(el('span', 'p'), bar(d), el('span', 'nm', d.name), el('span', 'gap')); $('tower').append(q); this.rows.set(r.id, q); q._i = i; }
       const k = i - from, vis = k >= 0 && k < see; if (q._k !== k) { q._k = k; q.style.transform = `translateY(${Math.max(-1, Math.min(see, k)) * tall}px)`; } if (q._v !== vis) { q._v = vis; q.classList.toggle('on', vis); }
       if (vis) { text(q.firstChild, String(i + 1)); text(q.lastChild, r.gap); q.lastChild.classList.toggle('hot', !!r.hot); } if (q._i !== i) { if (vis && r.me && q._i !== undefined && this.racing) { q.classList.remove('won', 'lost'); void q.offsetWidth; q.classList.add(i < q._i ? 'won' : 'lost'); } q._i = i; } });
   }

@@ -1,11 +1,11 @@
 // What stands behind the menus: the player's car in a dark garage, and the circuits as ribbons of light with their true heights.
 import * as THREE from '../lib/three.module.min.js';
 import { WET } from './look.js';
-import { Grid, HATS, STILL } from './cars.js';
+import { Grid, STILL, helmet } from './cars.js';
 import CAR, { AXLE, SWEEP, UNIT, piece } from './model.js';
 import { PARTS } from './team.js';
 import { canvasTex, rand } from './geo.js';
-import { ME } from './field.js';
+import { ME, coatOf } from './field.js';
 import { trophy } from './cup.js';
 import { RIBBON } from './ribbons.js';
 
@@ -16,7 +16,7 @@ const V = (...a) => new THREE.Vector3(...a), ease = t => 1 - (1 - t) ** 4, clamp
 
 export class Garage {
   constructor(r) {
-    this.r = r; this.t = 0; this.mode = 'car'; this.cam = new THREE.PerspectiveCamera(30, 2, .1, 900); this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(0x121112);
+    this.r = r; this.t = 0; this.spin = this.twirl = this.damp = 0; this.mode = 'car'; this.cam = new THREE.PerspectiveCamera(30, 2, .1, 900); this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(0x121112);
     // Light: long strips under the ceiling. The paint is almost only their reflection.
     const strips = [[-1.75, 3.1, -.2, .22, 6.4, 13], [1.75, 3.1, -.2, .22, 6.4, 13], [0, 3.25, -3.9, 4.6, .16, 9], [0, 3.2, 3.6, 3.4, .14, 7]], box = new THREE.BoxGeometry(1, 1, 1), room = new THREE.Scene();
     for (const [x, y, z, w, d, k] of strips) { const m = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: new THREE.Color(k, k * .985, k * .95), toneMapped: false })); m.position.set(x, y, z); m.scale.set(w, .05, d); room.add(m); const s = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: new THREE.Color(k * .5, k * .5, k * .48) })); s.material.userData.k = k * .5; (this.lampsOn ??= []).push(s.material); s.position.copy(m.position); s.scale.copy(m.scale); this.scene.add(s); }
@@ -25,7 +25,7 @@ export class Garage {
     room.add(new THREE.Mesh(new THREE.BoxGeometry(14, 7, 14), new THREE.MeshBasicMaterial({ color: 0x707070, side: THREE.BackSide }))); { const f = new THREE.Mesh(new THREE.PlaneGeometry(14, 14).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x484848 })); f.position.y = .001; room.add(f); }
     const pm = new THREE.PMREMGenerator(r); this.scene.environment = pm.fromScene(room, .012, .1, 40).texture; this.scene.environmentIntensity = 1.15; pm.dispose();
     const key = this.key = new THREE.DirectionalLight(0xfff4e6, 1.5); key.position.set(-2.5, 5, -3); this.scene.add(key);
-    this.car = new Grid(this.scene, [{ team: ME.team, no: ME.no, hat: HATS[19 % HATS.length] }], 1, 0); this.car.own.visible = false; this.car.lamp.visible = false; this.ride = { x: 0, y: 0, z: 0, prog: 0, ax: 0, v: 0, yaw: 0, steer: .16, spinA: .4, brake: 0 }; this.dressed(); this.from = this.to = VIEWS.car; this.gone = 1; this.power = 1; this.jobs = [];
+    this.car = new Grid(this.scene, [{ team: ME.team, no: ME.no, hat: helmet() }], 1, 0); this.car.own.visible = false; this.car.lamp.visible = false; this.ride = { x: 0, y: 0, z: 0, prog: 0, ax: 0, v: 0, yaw: 0, steer: .16, spinA: .4, brake: 0 }; this.dressed(); this.from = this.to = VIEWS.car; this.gone = 1; this.power = 1; this.jobs = [];
     // The walls are painted in the team's colours, in flat blocks that meet: the same blocks as its badge.
     const [LIME, PLUM, SAGE, MINT, PAGE] = ['#bcc63a', '#a8265c', '#76847c', '#a4d0c5', '#a4d0c5'], paint = (W, draw) => canvasTex(2048, 512, (x, w, h) => { const u = w / W, q = rand(9), V = 3.75; x.fillStyle = PAGE; x.fillRect(0, 0, w, h); draw((c, a, b, l, t) => { x.fillStyle = c; x.fillRect(a * u, h - t / V * h, (l - a) * u, (t - b) / V * h); }, x, u, y => h - y / V * h);
       for (let i = 1; i < W / 1.25; i++) { x.fillStyle = 'rgba(20,6,13,.16)'; x.fillRect(i * 1.25 * u, 0, 2, h); } for (let i = 0; i < 5000; i++) { x.fillStyle = `rgba(${q() > .5 ? '255,255,255' : '20,6,13'},.022)`; x.fillRect(q() * w, q() * h, 2 + q() * 26, 1 + q() * 3); }
@@ -40,7 +40,11 @@ export class Garage {
     this.scene.add(this.floor); this.stage();
   }
   /** Puts the car on show again. row: whose name it wears. */
-  dressed(row = null, tyre = this.ride.tyre) { this.car.field[0].row = row; this.ride.tyre = tyre; this.car.update(STILL, [this.ride], true, { x: 0, z: 0 }); this.car.lamp.visible = false; }
+  dressed(row = this.car.field[0].row, tyre = this.ride.tyre) { this.car.field[0].row = row; this.car.hats[0].set(helmet()); this.ride.tyre = tyre; this.car.update(STILL, [this.ride], true, { x: 0, z: 0 }); this.car.lamp.visible = false; }
+  /** Another coat of paint, put on by a bar of light that runs from the nose to the tail. was: the coat it had. */
+  repaint(was) { const d = this.car.field[0]; if (was === coatOf(d)) return; d.was = was; this.coating = 0; SWEEP.value.set(-3.1, .07, 1.1, 0); this.dressed(); }
+  /** Where the car is in the picture: its left, top, right and bottom edge, in pixels. */
+  frame(w, h) { const p = V(), b = [1e9, 1e9, -1e9, -1e9]; for (const x of [-.95, .95]) for (const y of [0, 1.0]) for (const z of [-2.7, 2.45]) { p.set(x, y && z < -2 ? .35 : y, z).project(this.eye || this.cam); const X = (p.x * .5 + .5) * w, Y = (-p.y * .5 + .5) * h; b[0] = Math.min(b[0], X); b[1] = Math.min(b[1], Y); b[2] = Math.max(b[2], X); b[3] = Math.max(b[3], Y); } return b; }
   /** The cups already won, on a black block at the back. The number on the car goes with them. */
   cups(n) {
     this.car.field[0].no = ME.no; n = Math.min(4, n); if (n === (this.won?.n || 0)) return; if (this.won) { this.scene.remove(this.won); this.won.traverse(o => o.isMesh && o.userData.own && (o.geometry.dispose(), o.material.dispose())); } if (!n) { this.won = null; return; }
@@ -61,7 +65,7 @@ export class Garage {
   fit(k, say = () => {}) { return new Promise(ok => { this.look(k); this.jobs.push({ k, t: 0, say, ok, told: {} }); }); }
   /** One picture further with whatever is being fitted. */
   work(dt) {
-    const j = this.jobs[0], L = this.car.lod[0]; if (!j) { SWEEP.value.z = Math.max(0, SWEEP.value.z - dt * 3); return; } const was = j.t, T = j.t += dt, at = (t, w, f) => { if (T >= t && !j.told[w + t]) { j.told[w + t] = 1; f ? f() : j.say(w); } }, S = SWEEP.value, k = j.k; let end = 2.7;
+    const j = this.jobs[0], L = this.car.lod[0]; if (this.coating != null) { const t = this.coating += dt / .95, S = SWEEP.value; if (t >= 1 || j) { this.coating = null; this.car.field[0].was = null; S.z = 0; this.dressed(); } else { S.x = -3.1 + 5.9 * soft(t); S.z = 1.1; } if (!j) return; } if (!j) { SWEEP.value.z = Math.max(0, SWEEP.value.z - dt * 3); return; } const was = j.t, T = j.t += dt, at = (t, w, f) => { if (T >= t && !j.told[w + t]) { j.told[w + t] = 1; f ? f() : j.say(w); } }, S = SWEEP.value, k = j.k; let end = 2.7;
     if (['front', 'rear', 'floor'].includes(k)) {
       const b = this.loose()[k], src = CAR.lod[0]; if (!j.on) { j.on = 1; if (b.paint) L.body.geometry.setIndex(b.paint); if (b.mech) L.dark.geometry.setIndex(b.mech); for (const m of b.meshes) m.visible = true; }
       // The old part drops away in the dark, the new one glides in, stops a hand's width short, and is pushed home.
@@ -97,13 +101,15 @@ export class Garage {
     for (const [m, x, y, z] of [[this.road, p, a, ix], [this.curtain, q, b, jx]]) { m.geometry.dispose(); const g = m.geometry = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(x, 3)); g.setAttribute('a', new THREE.Float32BufferAttribute(y, 3)); g.setIndex(z); }
     this.gate.position.copy(P[0]).add(V(0, 1.6, 0)); this.born = this.t; this.lap = 0; this.pace = R.length; this.dir = dir;
   }
-  draw(dt, w, h, ref = 80) { WET.value.x = 0;
+  draw(dt, w, h, ref = 80) { WET.value.x = this.damp += ((this.rain && this.mode === 'car' ? 1 : 0) - this.damp) * Math.min(1, dt * 2.2);
+    // A finger turns the car; let go, and it runs out; leave, and it comes back to where it stood.
+    if (!this.held) { this.spin += this.twirl * dt; this.twirl *= Math.exp(-dt * 2.6); if (!this.loosely) { this.spin -= Math.round(this.spin / (Math.PI * 2)) * Math.PI * 2; this.spin *= Math.exp(-dt * 4); this.twirl = 0; } }
     const r = this.r; this.t += dt; r.setRenderTarget(null); r.info.reset(); const cam = this.cam, asp = w / h; cam.aspect = asp; const was = r.toneMappingExposure, sh = r.shadowMap.enabled; r.shadowMap.enabled = false;
     if (this.mode === 'car') {
-      r.toneMappingExposure = 1.0; this.work(dt); this.gone = Math.min(1, (this.gone ?? 1) + dt / 1.15); const e = soft(this.gone), n = this.now = this.from.map((v, i) => v + (this.to[i] - v) * e), a = n[0] + Math.sin(this.t * .11) * .09, d = n[1] * Math.max(1, 1.9 / asp), j = (this.jolt = Math.max(0, (this.jolt || 0) - dt * 3.2)) ** 2; cam.fov = n[3]; cam.position.set(n[4] * .6 + Math.sin(a) * d, n[2] + Math.sin(this.t * .07) * .08, n[6] * .6 - Math.cos(a) * d); const to = V(n[4], n[5] + Math.sin(this.t * 70) * j * .012 + (Math.random() - .5) * (this.buzz || 0), n[6]); cam.up.set(0, 1, 0); cam.lookAt(to); const O = this.off || [-30, 62], o0 = this.shift ??= [...O]; for (const i of [0, 1]) o0[i] += (O[i] - o0[i]) * Math.min(1, dt * 5); cam.setViewOffset(1000, 1000 / asp, o0[0], o0[1], 1000, 1000 / asp);
+      r.toneMappingExposure = 1.0; this.work(dt); this.gone = Math.min(1, (this.gone ?? 1) + dt / 1.15); const e = soft(this.gone), n = this.now = this.from.map((v, i) => v + (this.to[i] - v) * e), a = n[0] + this.spin + Math.sin(this.t * .11) * .09 * (this.held ? 0 : 1), d = n[1] * (1 - .2 * this.damp) * Math.max(1, 1.9 / asp), j = (this.jolt = Math.max(0, (this.jolt || 0) - dt * 3.2)) ** 2; cam.fov = n[3]; cam.position.set(n[4] * .6 + Math.sin(a) * d, n[2] + Math.sin(this.t * .07) * .08, n[6] * .6 - Math.cos(a) * d); const to = V(n[4], n[5] + Math.sin(this.t * 70) * j * .012 + (Math.random() - .5) * (this.buzz || 0), n[6]); cam.up.set(0, 1, 0); cam.lookAt(to); const O = this.off || [-30, 62], o0 = this.shift ??= [...O]; for (const i of [0, 1]) o0[i] += (O[i] - o0[i]) * Math.min(1, dt * 5); cam.setViewOffset(1000, 1000 / asp, o0[0], o0[1], 1000, 1000 / asp);
       { const P = this.power, on = i => clamp(P * 5 - i, 0, 1) * (P < .98 && Math.random() < .12 ? .3 : 1); this.scene.environmentIntensity = 1.6 * (P < 1 ? P * P * (.9 + .1 * Math.random()) : 1); this.key.intensity = 2.4 * P; this.lampsOn.forEach((m, i) => m.color.setScalar(m.userData.k * on(i))); } cam.updateProjectionMatrix(); cam.updateMatrixWorld();
       const u = this.under; u.copy(cam); u.position.y = -cam.position.y; u.up.set(0, 1, 0); to.y *= -1; u.up.set(0, -1, 0); u.lookAt(to); u.updateMatrixWorld(); u.projectionMatrix.copy(cam.projectionMatrix); u.projectionMatrixInverse.copy(cam.projectionMatrixInverse); u.matrixWorldInverse.copy(u.matrixWorld).invert();
-      this.tm.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(u.projectionMatrix).multiply(u.matrixWorldInverse); this.floor.visible = false; this.car.under.visible = false; r.setRenderTarget(this.rt); r.clear(); r.render(this.scene, u); this.floor.visible = this.car.under.visible = true; r.setRenderTarget(null); r.clear(); r.render(this.scene, cam); this.onDraw?.(w, h); cam.clearViewOffset();
+      this.tm.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(u.projectionMatrix).multiply(u.matrixWorldInverse); this.floor.visible = false; this.car.under.visible = false; r.setRenderTarget(this.rt); r.clear(); r.render(this.scene, u); this.floor.visible = this.car.under.visible = true; r.setRenderTarget(null); r.clear(); r.render(this.scene, cam); (this.eye ??= new THREE.PerspectiveCamera()).copy(cam); this.onDraw?.(w, h); cam.clearViewOffset();
     } else {
       r.toneMappingExposure = 1.05; const q = this.t - this.born, on = ease(clamp(q / 1.5, 0, 1)); this.mat.uniforms.on.value = on >= .999 ? 2 : on; this.lap = (this.lap + dt / ref * 5) % 1; this.mat.uniforms.at.value = this.lap; const n = this.P.length, f = this.lap * n, i = f | 0; this.dot.position.copy(this.P[i % n]).lerp(this.P[(i + 1) % n], f - i); this.dot.position.y += .3; this.dot.visible = on > .99;
       this.turn.rotation.y = this.t * .10 + (1 - on) * -1.1 * this.dir; const el = .52, d = 104 * Math.max(1, 1.75 / asp); cam.fov = 32; cam.up.set(0, 1, 0); cam.position.set(0, Math.sin(el) * d, Math.cos(el) * d); cam.lookAt(0, 1, 0); cam.setViewOffset(1000, 1000 / asp, this.side ? 250 : -110, this.side ? 0 : 30, 1000, 1000 / asp); cam.updateProjectionMatrix(); r.clear(); r.render(this.st, cam); cam.clearViewOffset();

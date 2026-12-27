@@ -2,7 +2,7 @@
 import { CIRCUITS, SKY, drivers, over, rounds, venueOf, skyOf, place } from './season.js';
 import { tr, many, laps } from './lang.js';
 import { DRIVERS, ME, TEAMS } from './field.js';
-import { HATS } from './cars.js';
+import { HATS, helmet } from './cars.js';
 import { AT, FEEL, HOME, PARTS, PART, TOP, WISH, buy, feel, money, needsDeal, offers, price, settle, sign, KEEP, another, chapter, saved } from './team.js';
 import { $, el, outline, shape, text, dotColour } from './ui.js';
 
@@ -13,7 +13,7 @@ export const icon = k => { const s = document.createElementNS('http://www.w3.org
 const box = (cls, ...kids) => { const n = el('div', cls); n.append(...kids.filter(k => k != null)); return n; }, press = (act, cls, ...kids) => { const b = el('button', cls); b.dataset.do = act; b.append(...kids); return b; };
 const wet = k => SKY[k].water || SKY[k].live, wish = S => WISH[S.deal.wish], wait = ms => new Promise(r => setTimeout(r, ms));
 /** How somebody looks on foot and in the garage. */
-export const looks = (id, S) => id === 'me' ? { team: ME.team, no: ME.no, hat: HATS[19 % HATS.length], row: S?.deal?.row } : { team: DRIVERS[id].team, no: DRIVERS[id].no, hat: HATS[id % HATS.length] };
+export const looks = (id, S) => id === 'me' ? { team: ME.team, no: ME.no, hat: helmet(), row: S?.deal?.row } : { team: DRIVERS[id].team, paint: DRIVERS[id].paint, no: DRIVERS[id].no, hat: HATS[id % HATS.length] };
 
 export class Hub {
   /** c: what the game lends: season (get, set), garage, cinema, sound, ui, cells(), launch(mode), home(), free(), buzz(), result(). */
@@ -27,7 +27,7 @@ export class Hub {
   /* ---------- the garage ---------- */
   /** Opens the championship wherever it stands. */
   open(soft = false) {
-    const { garage: g, cinema: m, ui } = this.c, S = this.S; this.run++; m.stop(); g.mode = 'car'; g.onDraw = (w, h) => this.pin(w, h); g.car.field[0].team = ME.team; g.dressed(S?.deal?.row); m.prepare().catch(() => {}); this.sure = false; this.k = null; g.power = 1; $('season').classList.remove('busy'); ui.go('season');
+    const { garage: g, cinema: m, ui } = this.c, S = this.S; this.run++; m.stop(); g.mode = 'car'; g.onDraw = (w, h) => this.pin(w, h); g.car.field[0].team = ME.team; g.dressed(S?.deal?.row ?? null); m.prepare().catch(() => {}); this.sure = false; this.k = null; g.power = 1; $('season').classList.remove('busy'); ui.go('season');
     if (!S) return this.page('new'); if (over(S)) { this.note(); return this.page('end'); } if (needsDeal(S)) { if (!S.offers) { S.offers = offers(S); this.save(); } this.pickd = null; return this.page('deal'); } if (S.fly && !soft && !this.plain) return this.travel(); this.page('hub');
   }
   /** A finished year goes into the book, once. */
@@ -49,7 +49,7 @@ export class Hub {
   async dawn() { const g = this.c.garage, r = ++this.run; g.power = 0; const snd = this.c.sound; snd.dark = true; snd.score(null, { fade: .8 }); snd.ready('garage').catch(() => {}); $('season').classList.add('busy'); await wait(900); for (let i = 1; i <= 5; i++) { if (r !== this.run) { g.power = 1; break; } g.power = i / 5; this.say('lamp'); await wait(i < 3 ? 520 : i < 5 ? 300 : 700); } g.power = 1; snd.dark = false; $('season').classList.remove('busy'); if (r === this.run) this.open(); }
 
   deal(S) {
-    text('s-title', S.round ? tr('New sponsor') : tr('Choose a sponsor')); text('s-sub', ''); $('s-deals').replaceChildren(...S.offers.map((d, i) => { const w = WISH[d.wish], b = press('deal', 'deal card' + (this.pickd === i ? ' on' : '')); b.dataset.i = i; b.append(el('b', 'nm', d.name), box('wish', icon(w.icon), el('span', '', w.text)), box('two', box('', el('span', 'lab', tr('Now')), el('b', '', money(d.fee))), box('', el('span', 'lab', tr('Each time')), el('b', '', '+' + money(d.bonus))))); return b; })); $('s-sign').hidden = this.pickd == null; text('s-sign', tr('Sign')); this.c.garage.dressed(this.pickd == null ? S.deal?.row : S.offers[this.pickd].row);
+    text('s-title', S.round ? tr('New sponsor') : tr('Choose a sponsor')); text('s-sub', ''); $('s-deals').replaceChildren(...S.offers.map((d, i) => { const w = WISH[d.wish], b = press('deal', 'deal card' + (this.pickd === i ? ' on' : '')); b.dataset.i = i; b.append(el('b', 'nm', d.name), box('wish', icon(w.icon), el('span', '', w.text)), box('two', box('', el('span', 'lab', tr('Now')), el('b', '', money(d.fee))), box('', el('span', 'lab', tr('Each time')), el('b', '', '+' + money(d.bonus))))); return b; })); $('s-sign').hidden = this.pickd == null; text('s-sign', tr('Sign')); this.c.garage.dressed(this.pickd == null ? S.deal?.row ?? null : S.offers[this.pickd].row);
   }
   choose(i) { this.pickd = i; this.say('tick'); this.deal(this.S); }
   async signs() { const S = this.S; if (this.pickd == null) return; sign(S, S.offers[this.pickd]); this.pickd = null; this.save(); this.say('coin'); this.cash(900); $('season').classList.add('busy'); await wait(1150); $('season').classList.remove('busy'); if (this.p === 'deal' && this.c.ui.view === 'season') this.open(); }
@@ -117,7 +117,7 @@ export class Hub {
   /** Everybody's points before the race, then the race's own points, then the new order. */
   async board() {
     const S = this.S, run = ++this.run, a = drivers(S, S.results.length - 1), b = drivers(S), n = $('c-std'), one = new Map(b.map(d => [d.id, d])), riv = this.last.met.id; this.step('board'); text('c-rd', tr`After round ${S.results.length} of ${rounds(S).length}`); $('cine').classList.add('in'); const at = (q, i) => { q.style.setProperty('--x', Math.floor(i / 10)); q.style.setProperty('--y', i % 10); };
-    const rows = a.map((d, i) => { const q = box('rw' + (d.me ? ' me' : d.id === S.rival ? ' riv' : ''), el('span', 'p num', i + 1), el('i', 'bar'), el('span', 'nm', d.name), el('i', 'ad num', ''), el('b', 'num', d.pts)); q.children[1].style.background = dotColour(d.team); if (d.id === S.rival) q.children[2].append(icon('duel')); at(q, i); q.d = d; return q; }); n.replaceChildren(...rows); await wait(650); if (run !== this.run) return;
+    const rows = a.map((d, i) => { const q = box('rw' + (d.me ? ' me' : d.id === S.rival ? ' riv' : ''), el('span', 'p num', i + 1), el('i', 'bar'), el('span', 'nm', d.name), el('i', 'ad num', ''), el('b', 'num', d.pts)); q.children[1].style.background = dotColour(d); if (d.id === S.rival) q.children[2].append(icon('duel')); at(q, i); q.d = d; return q; }); n.replaceChildren(...rows); await wait(650); if (run !== this.run) return;
     for (const q of rows) { const g = one.get(q.d.id).pts - q.d.pts; if (g) q.children[3].textContent = '+' + g; } this.say('chip'); if (!this.fast) await wait(750); if (run !== this.run) return; const t0 = performance.now(), roll = () => { const k = Math.min(1, (performance.now() - t0) / 700); for (const q of rows) { const e = one.get(q.d.id); q.children[4].textContent = Math.round(q.d.pts + (e.pts - q.d.pts) * k); } if (k < 1) requestAnimationFrame(roll); }; roll();
     b.forEach((d, i) => { const q = rows.find(o => o.d.id === d.id), was = a.findIndex(o => o.id === d.id); at(q, i); q.children[0].textContent = i + 1; if (i !== was) { q.classList.add(i < was ? 'won' : 'lost'); q.children[2].append(el('i', 'mv num', `${i < was ? '▲' : '▼'}${Math.abs(i - was)}`)); } }); this.say('swish'); if (riv !== S.rival) { const h = box('rv', icon('duel'), tr`New rival: ${DRIVERS[S.rival].name}`); n.append(h); } await wait(this.fast ? 200 : 900); this.fast = false; if (run === this.run) this.done = true;
   }

@@ -2,13 +2,15 @@
 import * as THREE from '../lib/three.module.min.js';
 import M, { AXLE, UNIT, mechMaterial, paintMaterial, plain, RINGS, wheelMaterial } from './model.js';
 import { MIRROR } from './world.js';
-import { TEAMS } from './field.js';
+import { COATS, ME, coatOf } from './field.js';
 import { NOW } from './look.js';
 
 /** The stand-in track under a car that is only on show. */
 export const STILL = { h: 1, y: 0, k: 0, at: () => 0 };
 /** One colour for every helmet. */
 export const HATS = ['#f4f2ea', '#e2261d', '#ffd21f', '#1667d9', '#14a35c', '#ff7a1a', '#7a2fd0', '#0fb5c4', '#f05a9d', '#101216', '#b7d63a', '#c9ccd2', '#8c1220', '#0b3d91', '#e8b04a', '#3ad0a0', '#d94f2b', '#5a6b7a', '#ffffff', '#b9c43c'];
+/** The player's own helmet goes with the car. */
+export const helmet = () => COATS[coatOf(ME)].trim;
 const EXTRA = new THREE.Matrix4().makeScale(UNIT, UNIT, UNIT), NONE = new THREE.Matrix4().makeScale(0, 0, 0);
 
 export class Grid {
@@ -26,7 +28,7 @@ export class Grid {
     this.lamp = mk(M.lamp, new THREE.MeshBasicMaterial({ color: new THREE.Color(9, .25, .12) }), n, false); const c = new THREE.Color(1, 1, 1); for (let i = 0; i < n; i++) this.lamp.setColorAt(i, c);
     // The dark under each car, where no daylight reaches the road. Measured on the model.
     { const g = new THREE.PlaneGeometry(3.2, 6.8).rotateX(-Math.PI / 2).translate(0, .012, -.25), m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -8, uniforms: { t: { value: M.ground } }, vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 u; uniform sampler2D t; void main(){ float a=1.-texture2D(t,u).r; gl_FragColor=vec4(.005,.006,.008,a*.94); }' }); this.under = mk(g, m, n, false); this.under.renderOrder = 1; }
-    this.lc = new THREE.Color(); this.hats = field.map((d, i) => new THREE.Color(d.hat || HATS[(d.id ?? i) % HATS.length]));
+    this.lc = new THREE.Color(); this.hats = field.map((d, i) => new THREE.Color(d === ME ? helmet() : d.hat || HATS[(d.id ?? i) % HATS.length]));
     // The player's own car as the sun sees it, while the player sits inside.
     const own = this.own = new THREE.Mesh(shape, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); own.castShadow = true; scene.add(own);
     this.ghost = new THREE.Mesh(shape, new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: .20, depthWrite: false })); this.ghost.visible = false; this.ghost.frustumCulled = false; scene.add(this.ghost);
@@ -39,7 +41,7 @@ export class Grid {
     order.forEach(i => { const r = rivals[i]; if (r.hide) { for (const o of [this.lamp, this.under]) o.setMatrixAt(i, NONE); return; } const d = this.field[i], back = fx !== null && (r.x - cam.x) * fx + (r.z - cam.z) * fz < -5; let lv = back ? 4 : 3; if (!back) for (let k = 0; k < 3; k++) if (r.far < reach[k] && used[k] < (k ? caps[k] : Math.min(caps[0], this.fine))) { lv = k; break; } const W = this.lod[lv], k = used[lv]++;
       // The body dives under braking, squats on the way out, leans in corners and trembles with the road.
       const s = track.h * 4, slope = (track.at(track.y, r.prog + s) - track.at(track.y, r.prog - s)) / (2 * s), dive = Math.max(-45, Math.min(18, r.ax)) * .00042, lean = Math.max(-45, Math.min(45, r.v * r.v * track.at(track.k, r.prog))) * .00045, buzz = lv < 3 ? Math.sin(now * 61 + i * 9) * .0011 * Math.min(1, r.v / 40) : 0;
-      e.set(Math.atan(slope) + dive + buzz, r.yaw, -lean); M.compose(p.set(r.x, r.y + Math.abs(buzz), r.z), q.setFromEuler(e), one); S.multiplyMatrices(M, EXTRA); W.body.setMatrixAt(k, S); W.dark.setMatrixAt(k, S); this.lamp.setMatrixAt(i, S); const t = TEAMS[d.team], h = this.hats[i]; W.id.setXYZW(k, d.team, t.cut + (r.bad === 4 && !r.torn ? (i % 2 ? .2 : .4) : r.torn || 0), d.row ?? d.team, d.no); W.hat.setXYZ(k, h.r, h.g, h.b);
+      e.set(Math.atan(slope) + dive + buzz, r.yaw, -lean); M.compose(p.set(r.x, r.y + Math.abs(buzz), r.z), q.setFromEuler(e), one); S.multiplyMatrices(M, EXTRA); W.body.setMatrixAt(k, S); W.dark.setMatrixAt(k, S); this.lamp.setMatrixAt(i, S); const n = coatOf(d), t = COATS[n], h = this.hats[i]; W.id.setXYZW(k, n + (d.was == null ? 0 : (d.was + 1) * 32), t.cut + (r.bad === 4 && !r.torn ? (i % 2 ? .2 : .4) : r.torn || 0), d.row ?? d.team, d.no); W.hat.setXYZ(k, h.r, h.g, h.b);
       const wetLamp = NOW.now > .12 ? (now * 4.3 + i * .37) % 1 < .5 ? 1.5 : .1 : 0, flash = Math.max(wetLamp, r.brake ? .7 : r.ax < -2 && (now * 8 | 0) % 2 ? 1 : .035); this.lamp.setColorAt(i, this.lc.setRGB(flash, flash, flash));
       if (r.far < 130 && thrown < this.cast.instanceMatrix.count) this.cast.setMatrixAt(thrown++, M);
       // Discs heat up under braking and cool in the wind.

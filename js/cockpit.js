@@ -6,20 +6,21 @@ import { SUN } from './world.js';
 import { WET, NOW, VEIL } from './look.js';
 import CAR, { RINGS, UNIT, wheelMaterial } from './model.js';
 import { TYRES } from './car.js';
-import { TEAMS } from './field.js';
+import { COATS, TEAMS } from './field.js';
 import { real, lit, sculpt, gloveShape, thumbPress, shade } from './skin.js';
 
 /** SEAT: how much higher than the wheel and halo were drawn for the eye sits. */
 const SEAT = .064;
 export const EYE = new THREE.Vector3(0, .72 + SEAT, .40);
 /** What the driver's own car wears. body: paint; ink: letters on it; seam, glint: the joint in the panel; big, nose, stay: names; flash: the painted edge; suit: overalls, their stripe and name. */
-const KITS = {
-  VOL: { body: '#76274a', ink: '#fff', seam: '34,4,18', glint: '255,190,214', big: 'Llamp Energia', bolt: 1, nose: 'VOLTA RÀPIDA', stay: 'Penyal', suit: ['#76274a', '#a9ccc2', 'NÚVOL', '#fff'], fin: ['#a9ccc2', '#b9c43c'] },
-  MON: { body: '#c9cac6', ink: '#15305f', seam: '30,34,44', glint: '255,255,255', big: 'Aigua Montsec', flash: '#b3241b', nose: 'MONTSEC', stay: 'Núvol', suit: ['#d9dad6', '#b3241b', 'MONTSEC', '#15305f'], fin: ['#f1f1ee', '#c3281f'] } };
-/** The other teams, from their two colours: paint, letters that can be read on it, and overalls. */
+/** What the overalls and the paint in the driver's view are called: one kit for every coat. */
+export const kitOf = n => 'kit' + n;
+const KITS = {};
+/** Every coat, from its colours: paint, letters that can be read on it, and overalls. */
 { const lum = c => [1, 3, 5].reduce((t, i, k) => t + parseInt(c.slice(i, i + 2), 16) * [.3, .59, .11][k], 0) / 255, rgb = (c, m) => [1, 3, 5].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) * m)).join(), far = (c, L) => L.find(q => Math.abs(lum(q) - lum(c)) > .42) || (lum(c) > .5 ? '#141417' : '#ffffff'), nice = s => s.toLowerCase().replace(/(^| )\S/g, m => m.toUpperCase());
-  for (const t of TEAMS) KITS[t.id] ??= { body: t.base, ink: far(t.base, [t.second, t.trim]), seam: rgb(t.base, .22), glint: lum(t.base) > .5 ? '255,255,255' : [1, 3, 5].map(i => Math.round(255 - (255 - parseInt(t.base.slice(i, i + 2), 16)) * .45)).join(), big: nice(t.sponsor), flash: t.second, nose: t.name.toUpperCase().replace(/ (RACING|MOTORSPORT|WORKS)$/, ''), stay: nice(t.sponsor), suit: [t.base, t.second, t.name.toUpperCase().split(' ')[0], far(t.base, [t.trim, t.second])], fin: [t.trim, t.second] }; }
-let KIT = KITS.VOL, RED = 0x76274a;
+  COATS.forEach((t, i) => { const v = i < TEAMS.length ? t : TEAMS[0], mine = i >= TEAMS.length; if (!t.base) return; const L = lum(t.base), deep = L > .6 ? .87 : .92, body = '#' + rgb(t.base, deep).split(',').map(q => (+q).toString(16).padStart(2, '0')).join('');   // right in front of the eyes, in full sun, paint looks lighter than on the car in the garage
+    KITS[kitOf(i)] = { body, ink: far(t.base, [t.second, t.trim]), seam: rgb(t.base, .22), glint: lum(t.base) > .5 ? '255,255,255' : [1, 3, 5].map(i => Math.round(255 - (255 - parseInt(t.base.slice(i, i + 2), 16)) * .45)).join(), big: nice(v.sponsor), flash: t.second, nose: v.name.toUpperCase().replace(/ (RACING|MOTORSPORT|WORKS)$/, ''), stay: nice(v.sponsor), suit: [t.base, t.second, v.name.toUpperCase().split(' ')[0], far(t.base, [t.trim, t.second])], fin: [t.trim, t.second] }; if (mine) Object.assign(KITS[kitOf(i)], { bolt: 1, stay: 'Penyal' }); KITS[kitOf(i)].paint = t.fin || [.25, .32, .2]; }); }
+let KIT = KITS[kitOf(TEAMS.length)], RED = 0;
 const PITCH = .004, INK = 0x0b0c0e, H = .72, SIZE = 1.0;
 const V = (...a) => new THREE.Vector3(...a);
 const WIDE = (z, w = 800) => `${w} expanded ${z}px Saira,"Saira Condensed","Arial",sans-serif`, SLIM = (z, w = 800, i = '') => `${i} ${w} ${z}px "Saira Condensed","Arial Narrow",sans-serif`;
@@ -151,15 +152,15 @@ function armTex(k) {
 const _c = new THREE.Color(), _d = new THREE.Color();
 const CO = Float32Array.from({ length: 33 }, (_, i) => Math.cos(i / 32 * 6.28319)), SI = Float32Array.from({ length: 33 }, (_, i) => Math.sin(i / 32 * 6.28319));
 export class Cockpit {
-  constructor(renderer, env, noise, kit = 'VOL') {
-    this.kit = kit; KIT = KITS[kit] || KITS.VOL; RED = parseInt(KIT.body.slice(1), 16);
+  constructor(renderer, env, noise, kit) {
+    this.kit = kit; KIT = KITS[kit]; RED = parseInt(KIT.body.slice(1), 16);
     lit.uN.value = noise;
     this.scene = new THREE.Scene(); this.scene.environment = env; this.scene.environmentIntensity = .85;
     this.cam = new THREE.PerspectiveCamera(36, 2, .03, 12); this.car = new THREE.Group(); this.scene.add(this.car);
     const sun = this.sun = new THREE.DirectionalLight(0xfff0d8, 3.9); sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -1.7, right: 1.7, top: 1.7, bottom: -1.7, near: .5, far: 8 }); sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.0012; sun.shadow.normalBias = .004; sun.shadow.radius = 2;
     this.scene.add(sun, sun.target, this.hemi = new THREE.HemisphereLight(0xa9c6ea, 0x55524a, .55)); sun.layers.enable(VEIL); this.hemi.layers.enable(VEIL);   // the same lights for the outline, or every material is looked up anew twice a picture
     const weave = carbonTex(); weave.repeat.set(42, 42); const lacquer = (o, w = {}) => real(new THREE.MeshPhysicalMaterial({ roughness: .46, specularIntensity: .16, clearcoat: .58, clearcoatRoughness: .045, ...o }), { dust: .05, wear: .10, wet: 1, ...w });
-    const paint = this.paint = lacquer({ vertexColors: true }), side = [-1, 1].map(k => lacquer({ map: sideTex(k) })), cowl = lacquer({ map: cowlTex() }), stay = [-1, 1].map(k => lacquer({ map: stayTex(k) })), red = lacquer({ color: RED }); this.coats = [paint, ...side, cowl, ...stay, red];
+    const paint = this.paint = lacquer({ vertexColors: true }), side = [-1, 1].map(k => lacquer({ map: sideTex(k) })), cowl = lacquer({ map: cowlTex() }), stay = [-1, 1].map(k => lacquer({ map: stayTex(k) })), red = lacquer({ color: RED }); this.coats = [paint, ...side, cowl, ...stay, red]; for (const m of this.coats) m.metalness = KIT.paint[0] * .55;
     const carbon = real(new THREE.MeshStandardMaterial({ map: weave, roughness: .34, metalness: .2 }), { dust: .04, wear: .14, weave: 620, wet: .9 }), satin = real(new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: .42, metalness: .1 }), { dust: .05, wear: .2 }), matte = real(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8 }), { dust: .04, wear: .15 }), metal = real(new THREE.MeshStandardMaterial({ color: 0x9a9ea3, roughness: .35, metalness: .9 }), { dust: .04, wear: .3 }), wall = real(new THREE.MeshStandardMaterial({ color: 0x1b1c20, roughness: .6, side: THREE.DoubleSide }), { dust: .02, wear: .3, weave: 200 });
     const add = (g, m, to = this.car, cast = true) => { const o = new THREE.Mesh(g, m); o.castShadow = cast; o.receiveShadow = true; to.add(o); return o; };
 
@@ -281,7 +282,7 @@ export class Cockpit {
   /** Takes on the light of the circuit it is standing in, and again whenever the weather turns. */
   dress(env) {
     const L = NOW.look, R = +L.rain || (L.dull ? 1 : 0), mix = (a, b) => _c.set(a).lerp(_d.set(b), R); this.scene.environment = env; this.scene.environmentIntensity = L.env * (L.night ? .9 : 1.03); this.sun.color.set(L.key[0]); this.sun.intensity = L.cock; this.sun.shadow.intensity = L.night ? 1 : 1 - .5 * R; this.hemi.color.copy(L.night ? _c.set(0x59627c) : mix(0xb4c4d8, 0xbcc4cc)); this.hemi.groundColor.copy(L.night ? _c.set(0x302c2a) : mix(0x55524a, 0x5a5c5e)); this.hemi.intensity = L.night ? .5 : .55 + .45 * R;
-    for (const m of this.coats) m.roughness = NOW.now > .1 ? .16 : .34;
+    for (const m of this.coats) m.roughness = NOW.now > .1 ? .16 : KIT.paint[1] + .04;
   }
   /** The driver presses: 0 Boost, left thumb; 1 rear wing, right thumb. */
   press(i) { this.push[i].hold = .20; }
@@ -320,7 +321,7 @@ export class Cockpit {
     this.pylon.visible = set.pylon !== 'off'; for (const m of this.pod) m.visible = set.pylon === 'on'; this.pylon.material = set.pylon === 'on' ? this.solid : this.ghostly; this.pylon.castShadow = set.pylon === 'on';
   }
   /** Paints the name of the season's sponsor on both flanks; without one, the team's own. */
-  brand(name) { KIT = KITS[this.kit] || KITS.VOL; name ||= KIT.big; if (name === (this.name ?? KIT.big)) return; this.name = name; [-1, 1].forEach((k, i) => { const m = this.coats[1 + i]; m.map.dispose(); m.map = sideTex(k, name); }); }
+  brand(name) { KIT = KITS[this.kit]; name ||= KIT.big; if (name === (this.name ?? KIT.big)) return; this.name = name; [-1, 1].forEach((k, i) => { const m = this.coats[1 + i]; m.map.dispose(); m.map = sideTex(k, name); }); }
   /** Redraws the wheel display and shift lights. */
   screen(car, h) {
     const n = Math.max(0, Math.min(15, Math.ceil((car.rpm - 8600) / (11750 - 8600) * 15))), flash = car.rpm > 11850 && (performance.now() / 60 | 0) % 2, c = new THREE.Color();

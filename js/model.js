@@ -2,7 +2,7 @@
 import * as THREE from '../lib/three.module.min.js';
 import { canvasTex } from './geo.js';
 import { WET, NOW } from './look.js';
-import { TEAMS } from './field.js';
+import { COATS } from './field.js';
 import { bytes } from './raw.js';
 
 /** Where the wheels sit: half track in front and behind, axle lines. LOW: how far a loaded tyre settles into the road. */
@@ -57,23 +57,26 @@ const INK = `float ink(vec2 t, vec2 h, float a, float b, float row, float px){ i
 const HEAD = `attribute vec4 aI; attribute vec3 aH; varying vec3 vP, vO; flat varying vec4 vI; flat varying vec3 vH;\n`, BODY = `vec3 transformed=position; vP=position*${UNIT.toFixed(1)}; vO=normal; vI=aI; vH=aH;
   { float tk=floor(fract(aI.y+.02)*10.); vI.y=floor(aI.y+.02); if(tk>.5&&vP.z<-2.08){ float sd=tk>2.5?-1.:1., e=(mod(tk,2.)>.5?.62:.29)+.035*sin(vP.z*47.)+.022*sin(vP.y*90.); if(vP.x*sd>e){ vP.x=e*sd; transformed.x=vP.x/${UNIT.toFixed(1)}; } } }   // a broken front wing: everything outside the break is folded into it
   `;
-/** The colours of all teams in one little table: main, second, trim. */
-const palette = () => { const c = new THREE.Color(), a = []; for (const t of TEAMS) for (const k of ['base', 'second', 'trim']) { c.set(t[k]); a.push(new THREE.Vector3(c.r, c.g, c.b)); } return a; };
+/** What the paint of every coat is made of: metal, roughness, glitter, and the number of its pattern. */
+const finish = () => COATS.map(t => new THREE.Vector4(...(t.fin || [.25, .32, .2]), t.cut));
+/** All coats in one little table: main, second, trim. */
+const palette = () => { const c = new THREE.Color(), a = []; for (const t of COATS) for (const k of ['base', 'second', 'trim']) { c.set(t[k]); a.push(new THREE.Vector3(c.r, c.g, c.b)); } return a; };
 const DUST = 'vec3(.088,.080,.069)';
 /** What the shading in the crevices does to light: daylight is held back, and the reflection of the sky with it. */
 const SHADE = '#include <aomap_fragment>\n reflectedLight.indirectDiffuse*=occ*1.7; reflectedLight.indirectSpecular*=mix(.12,1.,smoothstep(0.,.75,occ)); clearcoatSpecularIndirect*=mix(.08,1.,smoothstep(.05,.8,occ)); reflectedLight.directSpecular*=mix(.4,1.,occ); reflectedLight.directDiffuse*=mix(.55,1.,occ);';
 
 export function paintMaterial(u) {
-  const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: .4, metalness: .2, clearcoat: 1, clearcoatRoughness: .05, envMapIntensity: 1 }); Object.assign(u, { skin: { value: M.skin }, words: { value: M.words }, team: { value: palette() }, sweep: SWEEP, soil: u.soil || { value: 1 }, uWetC: WET });
+  const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: .4, metalness: .2, clearcoat: 1, clearcoatRoughness: .05, envMapIntensity: 1 }); Object.assign(u, { skin: { value: M.skin }, words: { value: M.words }, team: { value: palette() }, fin: { value: finish() }, sweep: SWEEP, soil: u.soil || { value: 1 }, uWetC: WET });
   m.onBeforeCompile = s => { Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + HEAD + 'varying vec2 vS; attribute vec2 uv0;').replace('#include <begin_vertex>', BODY + ' vS=uv;').replace('attribute vec2 uv0;', '');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vP, vO; flat varying vec4 vI; flat varying vec3 vH; varying vec2 vS; uniform sampler2D skin, words; uniform float soil; uniform vec3 uWetC; float wetS, bead; vec2 bs; uniform vec4 sweep;  uniform vec3 team[${TEAMS.length * 3}]; float occ, bare, dirt, fib; ${NOISE} ${TWILL}
+      varying vec3 vP, vO; flat varying vec4 vI; flat varying vec3 vH; varying vec2 vS; uniform sampler2D skin, words; uniform float soil; uniform vec3 uWetC; float wetS, bead; vec2 bs; uniform vec4 sweep;  uniform vec3 team[${COATS.length * 3}]; uniform vec4 fin[${COATS.length}]; vec4 coat; float occ, bare, dirt, fib, spark; ${NOISE} ${TWILL}
       vec2 tile(float k){ float c=mod(k,3.), r=floor(k/3.+.01); vec2 q=clamp(vS,.002,.998); return vec2((c+q.x)/3., 1.-(r+1.-q.y)*.5); }
       ${INK}
       float digits(vec2 t, vec2 h, float n, float px){ if(max(abs(t.x),abs(t.y))>1.) return 0.; float d; if(n<9.5){ d=n; t.x=t.x*2.; if(abs(t.x)>1.) return 0.; } else { d=t.x<0.?floor(n/10.+.01):mod(n,10.); t.x=t.x<0.?t.x*2.+1.:t.x*2.-1.; } return ink(t*.96,vec2(h.x*.5,h.y),d*100.,d*100.+100.,15.,px); }`)
       .replace('#include <map_fragment>', `
-      float px=max(length(fwidth(vP))*.75,.0004), cut=vI.y, row=vI.z; int ti=int(vI.x+.5)*3; vec3 lay=(texture2D(skin,tile(cut)).rgb-.5)*.064, low=texture2D(skin,tile(5.)).rgb; vec3 on=smoothstep(-vec3(px),vec3(px),lay); occ=low.r; on*=1.-vec3(.40,.60,.80)*smoothstep(.022,.08,px);   // far away a car is its team's colour, not the mean of everything painted on it
+      float px=max(length(fwidth(vP))*.75,.0004), row=vI.z; int tq=int(vI.x+.5), ti=(tq>31&&vP.z>sweep.x?tq/32-1:tq-tq/32*32)*3; coat=fin[ti/3]; float cut=coat.w;   // while a car is repainted, the old coat is still on behind the bar of light
+       vec3 lay=(texture2D(skin,tile(cut)).rgb-.5)*.064, low=texture2D(skin,tile(5.)).rgb; vec3 on=smoothstep(-vec3(px),vec3(px),lay); occ=low.r; on*=1.-vec3(.40,.60,.80)*smoothstep(.022,.08,px);   // far away a car is its team's colour, not the mean of everything painted on it
       vec3 c=team[ti], c2=team[ti+1], c3=team[ti+2]; c=mix(c,c2,on.r); vec3 under=c; c=mix(c,c3,on.g); { float tail=step(2.05,vP.z)*step(.60,vP.y); on.b*=1.-tail; c=mix(c,under=team[ti],tail*step(.15,vO.z)); }   // the rear wing wears the team's colour: it is all a driver sees of the car ahead
       { float sg=vO.x<0.?1.:-1., w=0.; vec3 a=abs(vO); int kc=int(cut+.5); vec3 s1=kc==1?vec3(1.42,.735,.29):kc==4?vec3(1.12,.785,.36):vec3(1.0,.795,.385), s2=kc==0?vec3(.08,.520,.36):kc==3?vec3(-.10,.535,.27):vec3(.24,.508,.42);
         if(a.x>.48){ vec2 p=vec2(vP.z,vP.y);
@@ -85,16 +88,20 @@ export function paintMaterial(u) {
           h=vec2(.075,.058); d=p-vec2(1.72,.850+(1.72-p.x)*.14); w=max(w,digits(vec2(d.x*sg,d.y)/h,h,vI.w,px)); }
         else if(vO.y>0.){ vec2 h=vec2(.070,.085); w=max(w,digits(vec2(-vP.x,vP.z+2.30)/h,h,vI.w,px)); h=vec2(.27,.0617); w=max(w,ink(vec2(vP.z+1.42,vP.x)/h,h,1000.,1560.,row,px)); h=vec2(.21,.0269); w=max(w,ink(vec2(-(vP.x-.53*sign(vP.x)),vP.z+2.466-.267*(abs(vP.x)-.53))/h,h,0.,1000.,row,px)); h=vec2(.34,.0435); w=max(w,ink(vec2(-vP.x,vP.z-2.382)/h,h,0.,1000.,row,px)); }
         else if(vP.z>2.2){ vec2 h=vec2(.34,.0350); w=ink(vec2(vP.x,vP.y-.897)/h,h,0.,1000.,row,px); }
-        float l=dot(under,vec3(.25,.65,.10)); c=mix(c,l>.17?vec3(.011,.012,.014):vec3(.86,.86,.84),w); }
+        float l=dot(under,vec3(.25,.65,.10)); c=mix(c,l>.25?vec3(.011,.012,.014):vec3(.86,.86,.84),w); }
       bare=on.b; vec3 tw=twill(vP,vO); fib=mix(0.,mix(-1.,1.,tw.x),tw.z*bare); vec3 cf=vec3(.0195,.0205,.0225)*mix(1.,mix(.55,1.55,tw.x)*(1.-.55*tw.y*tw.y),tw.z); c=mix(c,cf,bare);
       float jn=low.g*(1.-smoothstep(.004,.02,px)); c*=1.-.75*smoothstep(.55,.9,jn); dirt=soil*(low.b*(.15+.50*vn(vP.zy*vec2(6.,13.)))+.10*vn(vP.zx*70.)*vn(vP.zy*9.)); c=mix(c,${DUST},dirt*.34);
       // A colour that is too bright turns to chalk in full sun. Real paint reflects a third of the light at most, and stays a colour.
-      { float l=dot(c,vec3(.25,.65,.10)); c=max(mix(vec3(l),c,1.10),0.)*mix(.60,.80,smoothstep(.0,.6,min(c.r,min(c.g,c.b)))); }
-      wetS=uWetC.x*smoothstep(-.3,.6,vO.y); bead=0.; bs=vec2(0.); if(wetS>.01&&px<.0045){ vec2 q=(abs(vO.y)>.6?vP.xz:abs(vO.x)>.6?vP.zy:vP.xy)*84., id=floor(q), f=fract(q)-.5; float h1=vn(id*1.37+.5), h2=vn(id*2.11+7.5), h3=vn(id*.93+19.5), rr=mix(.14,.42,h3*h3); vec2 d=(f-(vec2(h1,h2)-.5)*.5)/rr; float e=dot(d,d); bead=step(1.-wetS*.72,fract(h1*9.7+h2*5.3))*(1.-smoothstep(.7,1.,e))*(1.-smoothstep(.0018,.0045,px)); bs=d*(.5+.7*e)*bead; }
-      c*=1.-.14*wetS; diffuseColor.rgb=c;`)
+      { float l=dot(c,vec3(.25,.65,.10)), lo=min(c.r,min(c.g,c.b)); c=max(mix(vec3(l),c,1.16),0.)*mix(.86,.80,smoothstep(.0,.6,lo))*(1.+coat.x*.42); }
+      // Flakes of metal in the paint: each lies a little differently, so a few flash as the light passes. Too fine to see from further off.
+      spark=0.; { float near=1.-smoothstep(.0009,.0032,px); if(near>.01&&coat.z>.01){ vec2 q=(abs(vO.y)>.6?vP.xz:abs(vO.x)>.6?vP.zy:vP.xy)*620.; spark=(h2(floor(q))-.5)*near*coat.z*(1.-bare); c*=1.+spark*.55; } }
+      wetS=uWetC.x*smoothstep(-.3,.6,vO.y); bead=0.; bs=vec2(0.); if(uWetC.x>.01&&px<.014){ vec2 sk=abs(vO.y)>.6?vP.xz:abs(vO.x)>.6?vP.zy:vP.xy;
+        // Small beads for a close look, and among them the fat drops that can still be told apart from a few steps away. On the flanks those run down and leave a trail.
+        for(int n=0;n<2;n++){ float big=float(n), lim=mix(.0045,.014,big); if(px>=lim) continue; float run=big*(1.-smoothstep(.35,.75,abs(vO.y))), wb=max(wetS,uWetC.x*.62*big*step(-.55,vO.y)); vec2 q=sk*mix(84.,31.,big)*vec2(1.,1.-.62*run), id=floor(q), f=fract(q)-.5; float h1=vn(id*1.37+.5), h2_=vn(id*2.11+7.5), h3=vn(id*.93+19.5), rr=mix(.14,.42,h3*h3)*mix(1.,.62,big); vec2 at=f-(vec2(h1,h2_)-.5)*.5, d=at/(rr*vec2(1.,1.-.45*run)); if(at.y>0.&&run>.5) d=vec2(d.x*(1.+at.y*2.),at.y*1.5); float e=dot(d,d), k=step(1.-wb*mix(.72,.60,big),fract(h1*9.7+h2_*5.3))*(1.-smoothstep(.7,1.,e))*(1.-smoothstep(lim*.4,lim,px)); if(k>bead){ bead=k; bs=d*(.5+.7*e)*k; } } }
+      c*=(1.-.14*wetS)*(1.-bead*clamp(bs.y,-.9,.6)*.55); diffuseColor.rgb=c;`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float w=(vP.z-sweep.x)/sweep.y; totalEmissiveRadiance+=mix(vec3(1.,.80,.55),vec3(.25,.6,1.),sweep.w)*exp(-w*w)*sweep.z; }')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(.36,.42+fib*.12,bare)+dirt*.3;\n#ifndef USE_CLEARCOAT\nroughnessFactor=mix(.17,.34,bare)+dirt*.35;\n#endif\nroughnessFactor=mix(roughnessFactor*(1.-.4*wetS),.05,bead);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor=mix(.30,.0,bare);')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif(bead>.001){ vec3 T=normalize(dFdx(-vViewPosition)), B=normalize(cross(normal,T)); normal=normalize(normal+(T*bs.x+B*bs.y)*.8); }').replace('#include <clearcoat_normal_fragment_maps>', '\n#ifdef USE_CLEARCOAT\nif(bead>.001) clearcoatNormal=normal;\n#endif').replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat*=mix(1.,.55,bare)*(1.-dirt*.55); material.clearcoatRoughness=min(material.clearcoatRoughness+dirt*.35+bare*.06,1.);\n#endif').replace('#include <aomap_fragment>', SHADE + ' { float open=mix(1.,.46,min(soil,1.)*smoothstep(-.2,.7,vO.y)); reflectedLight.indirectSpecular*=open; clearcoatSpecularIndirect*=open; }'); }; m.customProgramCacheKey = () => 'car-paint'; return m;
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(coat.y-spark*.16,.42+fib*.12,bare)+dirt*.3;\n#ifndef USE_CLEARCOAT\nroughnessFactor=mix(coat.y*.55,.34,bare)+dirt*.35;\n#endif\nroughnessFactor=mix(roughnessFactor*(1.-.4*wetS),.05,bead);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor=mix(coat.x,.0,bare);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif(bead>.001){ vec3 T=normalize(dFdx(-vViewPosition)), B=normalize(cross(normal,T)); normal=normalize(normal+(T*bs.x+B*bs.y)*1.05); }').replace('#include <clearcoat_normal_fragment_maps>', '\n#ifdef USE_CLEARCOAT\nif(bead>.001) clearcoatNormal=normal;\n#endif').replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat*=mix(1.,.55,bare)*(1.-dirt*.55); material.clearcoatRoughness=min(material.clearcoatRoughness+dirt*.35+bare*.06,1.);\n#endif').replace('#include <aomap_fragment>', SHADE + ' { float open=mix(1.,.46,min(soil,1.)*smoothstep(-.2,.7,vO.y)); reflectedLight.indirectSpecular*=open; clearcoatSpecularIndirect*=open; }'); }; m.customProgramCacheKey = () => 'car-paint'; return m;
 }
 /** Everything on the car that is not paint. What it is made of is written on every corner of the model. */
 export function mechMaterial(u) {
@@ -102,9 +109,9 @@ export function mechMaterial(u) {
   m.onBeforeCompile = s => { Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + HEAD + 'attribute vec4 mA, mB; varying vec4 vA, vB; flat varying float vC;').replace('#include <begin_vertex>', BODY + ' vA=mA; vB=mB; vC=floor(mB.w*255.+.5);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vP, vO; flat varying vec4 vI; flat varying vec3 vH; varying vec4 vA, vB; flat varying float vC; uniform vec3 team[${TEAMS.length * 3}]; float occ, fib, dirt, gloss; uniform float soil; uniform vec4 sweep; uniform sampler2D words; vec3 glow; ${NOISE} ${TWILL} ${INK}`)
+      varying vec3 vP, vO; flat varying vec4 vI; flat varying vec3 vH; varying vec4 vA, vB; flat varying float vC; uniform vec3 team[${COATS.length * 3}]; float occ, fib, dirt, gloss; uniform float soil; uniform vec4 sweep; uniform sampler2D words; vec3 glow; ${NOISE} ${TWILL} ${INK}`)
       .replace('#include <map_fragment>', `
-      int ti=int(vI.x+.5)*3; vec3 c=max(vA.rgb*vA.rgb,vec3(.034,.035,.037)); occ=.20+.80*vA.a; glow=vec3(0.); gloss=vB.z; float px=max(length(fwidth(vP))*.75,.0004); int k=int(vC+.5);
+      int tq=int(vI.x+.5), ti=(tq>31&&vP.z>sweep.x?tq/32-1:tq-tq/32*32)*3; vec3 c=max(vA.rgb*vA.rgb,vec3(.034,.035,.037)); occ=.20+.80*vA.a; glow=vec3(0.); gloss=vB.z; float px=max(length(fwidth(vP))*.75,.0004); int k=int(vC+.5);
       if(k==4){ vec3 q=vP-vec3(0.,.800,.145); float mir=step(.4,abs(vP.x)); vec3 h1=vH, h2=team[ti+2], h3=team[ti]; if(mir>.5) c=team[ti+1]; else { float a=atan(abs(q.x),-q.z); c=h1; float st=abs(q.x)-(.020+.020*smoothstep(-.1,.14,q.z)); c=mix(c,h2,smoothstep(px,-px,st)*step(0.,q.y)); c=mix(c,h3,smoothstep(px,-px,abs(st-.011)-.004)*step(0.,q.y)); float b=q.y+.072-.055*sin(a*1.6+.5); c=mix(c,h3,smoothstep(px,-px,b)); c=mix(c,h2,smoothstep(px,-px,abs(b-.007)-.0045)); } }
       else if(k==5){ vec3 b=mix(team[ti],vec3(.015),.12); float sh=smoothstep(.15,.17,abs(vP.x))*step(.5,vP.y); c=mix(b,team[ti+1],sh)*(.72+.4*vn(vP.xy*260.)*vn(vP.zy*230.)+.1); }
       else if(k==9){ // race suit of a driver on foot: a: stripe, yoke, belt

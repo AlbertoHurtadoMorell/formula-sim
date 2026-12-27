@@ -3,7 +3,7 @@ import * as THREE from '../lib/three.module.min.js';
 import { WET } from './look.js';
 import { Grid, HATS, STILL } from './cars.js';
 import { canvasTex, rand } from './geo.js';
-import { TEAMS } from './field.js';
+import { COATS, TEAMS, coatOf } from './field.js';
 import { TYRES } from './car.js';
 
 const V = (...a) => new THREE.Vector3(...a), clamp = (v, a, b) => v < a ? a : v > b ? b : v, TONE = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
@@ -45,18 +45,18 @@ export class Bay {
   /** list: who stands where, { team, no, tyre, name }. The first garage is the one nearest to the camera. */
   fill(list) {
     const c = new THREE.Color(), fresh = []; for (let i = 0; i < BAYS; i++) {
-      const m = list[i], was = this.list[i], r = this.rides[i]; this.want[i] = m ? 1 : 0; if (m) { if (!was) fresh.push(i); Object.assign(this.cars.field[i], { team: m.team, no: m.no }); r.tyre = m.tyre || 'medium'; r.hide = false; } const t = m ? TEAMS[m.team] : null, col = t ? bright(t) : c.set(0x59635f), k = t ? .95 : .25; for (const s of [0, 1]) this.post.setColorAt(i * 2 + s, new THREE.Color(col.r * k + (t ? .05 : 0), col.g * k + (t ? .05 : 0), col.b * k + (t ? .05 : 0)));
-      const key = m ? `${m.team}/${m.no}` : '-'; if (this.sign[i].key !== key) { this.sign[i].key = key; this.paint(i, t, m); }
+      const m = list[i], was = this.list[i], r = this.rides[i]; this.want[i] = m ? 1 : 0; if (m) { if (!was) fresh.push(i); Object.assign(this.cars.field[i], { team: m.team, no: m.no, paint: m.paint }); r.tyre = m.tyre || 'medium'; r.hide = false; } const t = m ? COATS[coatOf(m)] : null, col = t ? bright(t) : c.set(0x59635f), k = t ? .95 : .25; for (const s of [0, 1]) this.post.setColorAt(i * 2 + s, new THREE.Color(col.r * k + (t ? .05 : 0), col.g * k + (t ? .05 : 0), col.b * k + (t ? .05 : 0)));
+      const key = m ? `${m.team}/${m.no}/${coatOf(m)}` : '-'; if (this.sign[i].key !== key) { this.sign[i].key = key; this.paint(i, t, m); }
     }
     this.post.instanceColor.needsUpdate = true; this.list = list.slice(0, BAYS); return fresh;
   }
   paint(i, t, m) {
     const wide = x => { if ('fontStretch' in x) x.fontStretch = 'expanded'; }, a = this.sign[i], b = this.wall[i];
-    { const x = a.cv.getContext('2d'), w = a.cv.width, h = a.cv.height; x.fillStyle = t ? t.base : '#74827b'; x.fillRect(0, 0, w, h); x.textAlign = 'center'; x.textBaseline = 'middle'; if (t) { x.fillStyle = t.second; x.fillRect(0, h * .86, w, h * .14); const l = q => parseInt(q.slice(1, 3), 16) * .3 + parseInt(q.slice(3, 5), 16) * .59 + parseInt(q.slice(5), 16) * .11; x.fillStyle = Math.abs(l(t.trim) - l(t.base)) > 90 ? t.trim : l(t.base) > 120 ? '#121513' : '#ffffff'; x.font = `700 ${h * .56}px Saira,sans-serif`; wide(x); x.fillText(t.name.toUpperCase(), w / 2, h * .46, w * .86); } else { x.fillStyle = 'rgba(227,227,226,.75)'; x.font = `600 ${h * .5}px Saira,sans-serif`; wide(x); x.fillText(String(i + 1), w / 2, h * .54); } a.material.map.needsUpdate = true; }
+    { const x = a.cv.getContext('2d'), w = a.cv.width, h = a.cv.height; x.fillStyle = t ? t.base : '#74827b'; x.fillRect(0, 0, w, h); x.textAlign = 'center'; x.textBaseline = 'middle'; if (t) { x.fillStyle = t.second; x.fillRect(0, h * .86, w, h * .14); const l = q => parseInt(q.slice(1, 3), 16) * .3 + parseInt(q.slice(3, 5), 16) * .59 + parseInt(q.slice(5), 16) * .11; x.fillStyle = Math.abs(l(t.trim) - l(t.base)) > 90 ? t.trim : l(t.base) > 120 ? '#121513' : '#ffffff'; x.font = `700 ${h * .56}px Saira,sans-serif`; wide(x); x.fillText(TEAMS[m.team].name.toUpperCase(), w / 2, h * .46, w * .86); } else { x.fillStyle = 'rgba(227,227,226,.75)'; x.font = `600 ${h * .5}px Saira,sans-serif`; wide(x); x.fillText(String(i + 1), w / 2, h * .54); } a.material.map.needsUpdate = true; }
     if (t) { const x = b.cv.getContext('2d'), w = b.cv.width, h = b.cv.height, g = x.createLinearGradient(0, 0, 0, h); x.fillStyle = '#cdd3ce'; x.fillRect(0, 0, w, h); x.fillStyle = t.base; x.fillRect(0, 0, w, h * .54); x.fillStyle = t.second; x.fillRect(0, h * .54, w, h * .025); x.fillStyle = 'rgba(0,0,0,.18)'; for (let k = 1; k < 4; k++) x.fillRect(w * k / 4 - 1, 0, 2, h); x.fillStyle = t.trim; x.globalAlpha = .9; x.textAlign = 'left'; x.textBaseline = 'middle'; x.font = `800 ${h * .40}px Saira,sans-serif`; wide(x); x.fillText(String(m.no), w * .06, h * .30); x.globalAlpha = 1; for (const [q, y] of [[.60, .10], [.80, .10], [.60, .30], [.80, .30]]) { x.fillStyle = '#0a1210'; x.fillRect(w * q, h * y, w * .17, h * .16); x.strokeStyle = '#a9ccc4'; x.lineWidth = 2; x.beginPath(); for (let k = 0; k <= 20; k++) x.lineTo(w * (q + .01 + k * .0075), h * (y + .08 + Math.sin(k * (1.1 + q) + y * 40) * .045)); x.stroke(); } g.addColorStop(0, 'rgba(0,0,0,.05)'); g.addColorStop(1, 'rgba(0,0,0,.45)'); x.fillStyle = g; x.fillRect(0, 0, w, h); b.material.map.needsUpdate = true; }
   }
   /** Where the cars are in the picture, in pixels from the top left: [x, y, nearness]. */
-  spots(w, h) { const p = V(); return this.list.map((_, i) => { p.set(i * W, 1.42, -.2).project(this.cam); return [(p.x * .5 + .5) * w, (-p.y * .5 + .5) * h, p.z]; }); }
+  spots(w, h) { const p = V(); return this.list.map((_, i) => { p.set(i * W, 1.42, -.2).project(this.eye || this.cam); return [(p.x * .5 + .5) * w, (-p.y * .5 + .5) * h, p.z]; }); }
   draw(dt, w, h) {
     WET.value.x = 0; const r = this.r, cam = this.cam, asp = w / h, was = r.toneMappingExposure, sh = r.shadowMap.enabled; this.t += dt; r.setRenderTarget(null); r.info.reset(); r.shadowMap.enabled = false; r.toneMappingExposure = 1;
     // A door goes up, then the lamps behind it catch.
@@ -65,7 +65,7 @@ export class Bay {
     const n = Math.max(2, Math.min(BAYS, this.list.length + 1)), to = [(n - 1) * W * (n > 4 ? .34 : .39), 6.1 + n * 2.15, 1.35 + n * .10], q = this.now ??= [...to]; q.forEach((v, i) => { q[i] += (to[i] - v) * Math.min(1, dt * 1.6); }); const a = -.62 + Math.sin(this.t * .13) * .05, d = q[1] * Math.max(1, 1.9 / asp); cam.fov = 31; cam.aspect = asp; cam.position.set(q[0] + Math.sin(a) * d, q[2] + Math.sin(this.t * .09) * .05, DOOR + 1 - Math.cos(a) * d); const at = V(q[0] + .3, 1.0, DOOR + 1.8); cam.up.set(0, 1, 0); cam.lookAt(at); cam.setViewOffset(1000, 1000 / asp, 0, 46, 1000, 1000 / asp); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     this.cars.update(STILL, this.rides, true, { x: cam.position.x, z: cam.position.z }); this.cars.lamp.visible = false;
     const u = this.under; u.position.set(cam.position.x, -cam.position.y, cam.position.z); at.y *= -1; u.up.set(0, -1, 0); u.lookAt(at); u.updateMatrixWorld(); u.projectionMatrix.copy(cam.projectionMatrix); u.projectionMatrixInverse.copy(cam.projectionMatrixInverse); u.matrixWorldInverse.copy(u.matrixWorld).invert();
-    this.tm.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(u.projectionMatrix).multiply(u.matrixWorldInverse); this.floor.visible = this.cars.under.visible = false; r.setRenderTarget(this.rt); r.clear(); r.render(this.scene, u); this.floor.visible = this.cars.under.visible = true; r.setRenderTarget(null); r.clear(); r.render(this.scene, cam); this.onDraw?.(w, h); cam.clearViewOffset();
+    this.tm.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(u.projectionMatrix).multiply(u.matrixWorldInverse); this.floor.visible = this.cars.under.visible = false; r.setRenderTarget(this.rt); r.clear(); r.render(this.scene, u); this.floor.visible = this.cars.under.visible = true; r.setRenderTarget(null); r.clear(); r.render(this.scene, cam); (this.eye ??= new THREE.PerspectiveCamera()).copy(cam); this.onDraw?.(w, h); cam.clearViewOffset();
     r.toneMappingExposure = was; r.shadowMap.enabled = sh;
   }
   /** Gives the memory back before a circuit is loaded. The car models, their paint and the light belong to everybody and stay. */
