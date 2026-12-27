@@ -13,7 +13,7 @@ export class Remote {
   /** The page with the picture to scan. */
   async show() {
     if (!this.link) { const k = secret(); try { sessionStorage.setItem('volta-pad', k); } catch { /* then only for this page */ } this.start(k); }
-    const url = `${new URL('phone.html', location.href).href.split(/[?#]/)[0]}#k=${this.code}&l=${LANG}&v=2`; if (this.drawn !== url) { const { renderSVG } = await import('../lib/uqr.js'); $('pr-pic').innerHTML = renderSVG(url, { border: 2, ecc: 'M', pixelSize: 8 }); $('pr-pic').dataset.url = url; this.drawn = url; } this.paint();
+    const url = `${new URL('phone.html', location.href).href.split(/[?#]/)[0]}#k=${this.code}&l=${LANG}&v=3`; if (this.drawn !== url) { const { renderSVG } = await import('../lib/uqr.js'); $('pr-pic').innerHTML = renderSVG(url, { border: 2, ecc: 'M', pixelSize: 8 }); $('pr-pic').dataset.url = url; this.drawn = url; } this.paint();
   }
   paint() { text('pr-say', this.live ? tr('Your phone is the controller now.') : tr('Waiting for your phone')); $('pair').classList.toggle('ok', this.live); $('padbtn')?.classList.toggle('ok', this.live); this.c.stage.classList.toggle('far', this.live); }
   came() { this.live = true; this.told = ''; this.quiet = 0; this.paint(); this.c.wake(true); this.c.ui.toast(tr('Your phone is the controller now.'), 2600); if (this.c.view() === 'pair') setTimeout(() => { if (this.live && this.c.view() === 'pair') this.c.back(); }, 1300); }

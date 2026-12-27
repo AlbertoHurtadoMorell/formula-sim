@@ -14,7 +14,7 @@ Open the game's web address in Safari, tap Share, then Add to Home Screen. After
 
 No accounts, no adverts, no tracking, no cookies. Progress is kept in the browser's own storage on the phone and never sent anywhere. The site is hosted by GitHub Pages, whose servers see the visitor's address like any web server.
 
-Only when you choose “Phone as controller”, the phone and the computer find each other through public services: ntfy.sh, the PeerJS cloud server and STUN servers of Cloudflare and Google. These see the internet addresses of both, as any server does. What passes through them is encrypted with a key that only stands in the scanned picture, and the driving goes straight from the phone to the computer wherever the network allows it. Where it does not, it takes the way through the PeerJS cloud server, encrypted with the same key.
+Only when you choose “Phone as controller”, the phone and the computer connect through public services: the PeerJS cloud server, the public message brokers of EMQX and HiveMQ, and STUN servers of Cloudflare and Google. These see the internet addresses of both, as any server does. The driving goes straight from the phone to the computer wherever the network allows it, and through a broker or the relay of PeerJS where it does not. It is always encrypted, so none of these services can read it.
 
 ## Legal
 
