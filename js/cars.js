@@ -37,7 +37,7 @@ export class Grid {
   /** How a car stands on the ground: its height, nose up and side up, from the ground under each of its four wheels. */
   stand(T, r) {
     if (r.far > 160 || !T.proj) { if (!T.proj) return [r.y, 0, 0]; const a = T.at(T.y, r.prog - AXLE.f), b = T.at(T.y, r.prog - AXLE.r), k = (a - b) / (AXLE.r - AXLE.f); return [b + k * AXLE.r, Math.atan(k), 0]; }
-    const s = Math.sin(r.yaw), c = Math.cos(r.yaw), near = Math.floor((r.prog % T.length + T.length) % T.length / T.h) % T.N, o = this.spot ??= T.proj(), at = (x, z) => { const X = r.x + c * x + s * z, Z = r.z - s * x + c * z; T.project(X, Z, near, o); return T.ground(X, Z, o); };
+    const s = Math.sin(r.yaw), c = Math.cos(r.yaw), near = r.at ?? Math.floor((r.prog % T.length + T.length) % T.length / T.h) % T.N, o = this.spot ??= T.proj(), at = (x, z) => { const X = r.x + c * x + s * z, Z = r.z - s * x + c * z; T.project(X, Z, near, o); return T.ground(X, Z, o); };
     const a = at(-AXLE.xf, AXLE.f), b = at(AXLE.xf, AXLE.f), d = at(-AXLE.xr, AXLE.r), e = at(AXLE.xr, AXLE.r), front = (a + b) / 2, back = (d + e) / 2, k = (front - back) / (AXLE.r - AXLE.f); return [back + k * AXLE.r, Math.atan(k), Math.atan((b - a + e - d) / (2 * (AXLE.xf + AXLE.xr)))];
   }
   /** cam: where the player is, so the closest cars get the finest model. */
