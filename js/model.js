@@ -73,7 +73,7 @@ export function paintMaterial(u) {
       ${INK}
       float digits(vec2 t, vec2 h, float n, float px){ if(max(abs(t.x),abs(t.y))>1.) return 0.; float d; if(n<9.5){ d=n; t.x=t.x*2.; if(abs(t.x)>1.) return 0.; } else { d=t.x<0.?floor(n/10.+.01):mod(n,10.); t.x=t.x<0.?t.x*2.+1.:t.x*2.-1.; } return ink(t*.96,vec2(h.x*.5,h.y),d*100.,d*100.+100.,15.,px); }`)
       .replace('#include <map_fragment>', `
-      float px=max(length(fwidth(vP))*.75,.0004), cut=vI.y, row=vI.z; int ti=int(vI.x+.5)*3; vec3 lay=(texture2D(skin,tile(cut)).rgb-.5)*.064, low=texture2D(skin,tile(5.)).rgb; vec3 on=smoothstep(-vec3(px),vec3(px),lay); occ=low.r;
+      float px=max(length(fwidth(vP))*.75,.0004), cut=vI.y, row=vI.z; int ti=int(vI.x+.5)*3; vec3 lay=(texture2D(skin,tile(cut)).rgb-.5)*.064, low=texture2D(skin,tile(5.)).rgb; vec3 on=smoothstep(-vec3(px),vec3(px),lay); occ=low.r; on*=1.-vec3(.40,.60,.80)*smoothstep(.022,.08,px);   // far away a car is its team's colour, not the mean of everything painted on it
       vec3 c=team[ti], c2=team[ti+1], c3=team[ti+2]; c=mix(c,c2,on.r); vec3 under=c; c=mix(c,c3,on.g); { float tail=step(2.05,vP.z)*step(.60,vP.y); on.b*=1.-tail; c=mix(c,under=team[ti],tail*step(.15,vO.z)); }   // the rear wing wears the team's colour: it is all a driver sees of the car ahead
       { float sg=vO.x<0.?1.:-1., w=0.; vec3 a=abs(vO); int kc=int(cut+.5); vec3 s1=kc==1?vec3(1.42,.735,.29):kc==4?vec3(1.12,.785,.36):vec3(1.0,.795,.385), s2=kc==0?vec3(.08,.520,.36):kc==3?vec3(-.10,.535,.27):vec3(.24,.508,.42);
         if(a.x>.48){ vec2 p=vec2(vP.z,vP.y);

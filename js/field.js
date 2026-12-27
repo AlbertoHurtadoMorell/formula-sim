@@ -2,7 +2,7 @@
 import { tr } from './lang.js';
 /** base, second, trim: the livery. cut: which pattern it uses. */
 export const TEAMS = [
-  { id: 'VOL', name: 'Volta Ràpida', base: '#c8101e', second: '#141417', trim: '#ffffff', cut: 0, sponsor: 'LLAMP ENERGIA' },
+  { id: 'VOL', name: 'Volta Ràpida', base: '#a8265c', second: '#a9ccc2', trim: '#b9c43c', cut: 0, sponsor: 'LLAMP ENERGIA' },
   { id: 'GRE', name: 'Gregal', base: '#4a2aa8', second: '#f4f1ea', trim: '#ff5a3c', cut: 1, sponsor: 'GREGAL' },
   { id: 'MES', name: 'Mestral Racing', base: '#123a8c', second: '#ffcf2e', trim: '#e8ecf4', cut: 2, sponsor: 'NÚVOL DADES' },
   { id: 'GAR', name: 'Garbí Motorsport', base: '#ef6a14', second: '#16233f', trim: '#ffffff', cut: 3, sponsor: 'GARBÍ AIR' },
@@ -25,4 +25,18 @@ export function trait(d, behind, wet) {
   return wet && d.rain <= .5 ? tr('Weak in the rain.') : d.guard >= .85 ? tr('Always covers the inside. Try round the outside.') : d.guard <= .4 ? tr('Leaves the door open.') : d.steady <= .5 ? tr('Makes mistakes under pressure.') : d.care <= .45 ? tr('Hard on the tyres. Wait for the end.') : '';
 }
 export const ME = { name: tr('You'), code: 'YOU', team: 0, no: 24 };
+/** With friends every car on the grid is a seat, 0 to 19. The first nineteen are the drivers above; the last is the second car of the player's own team, and somebody has to drive it when nobody sits there. */
+export const SEATS = [...DRIVERS.map(d => ({ ...d })), D('Canals', 'CNL', 0, 24, .62, .6, .6, .7, .5, .8, .5)], SEAT = 19;
+/** The seats of one team, the slower driver's first: that is the one a friend takes over. */
+export const seatsOf = team => SEATS.map((d, i) => [d, i]).filter(q => q[0].team === team).sort((a, b) => a[0].pace - b[0].pace).map(q => q[1]);
+let mine = null;
+/** Puts friends into the cars. seat: where this player sits; men: { seat: name } of everybody who is not a computer. Without a seat everything is as it was. */
+export function cast(seat = null, men = {}) {
+  mine = seat; SEATS.forEach((d, i) => { if (i < SEAT) Object.assign(DRIVERS[i], d, { man: false }); }); Object.assign(ME, { team: 0, code: 'YOU' }); if (seat === null) return; ME.team = SEATS[seat].team; ME.no = SEATS[seat].no; ME.row = undefined;
+  for (let g = 0; g <= SEAT; g++) { if (g === seat) continue; const n = men[g]; Object.assign(DRIVERS[local(g)], SEATS[g], n ? { name: n, code: n.slice(0, 3).toUpperCase(), man: true } : { man: false }); }
+}
+/** The cast this device plays with now, for whoever has to know whether the cars have to be painted anew. */
+export const cast0 = () => mine === null ? '' : 's' + mine;
+/** From the seat to how this device calls the car, and back. The player is always 'me', and the seat without a number of its own takes the place that leaves free. */
+export const local = g => g === mine ? 'me' : g === SEAT ? mine : g, seatOf = id => id === 'me' ? mine : id === mine ? SEAT : id;
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];

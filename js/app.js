@@ -27,7 +27,7 @@ export async function keepOffline() {
 }
 
 /* ---------- progress as a piece of text ---------- */
-const SKIP = new Set(['run', 'floor', 'fault']), HEAD = 'VOLTA1.';
+const SKIP = new Set(['run', 'floor', 'fault', 'mates', 'room']), HEAD = 'VOLTA1.';
 const pipe = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
 export async function pack() {
   const all = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('volta.') && !SKIP.has(k.slice(6))) all[k.slice(6)] = localStorage.getItem(k); }

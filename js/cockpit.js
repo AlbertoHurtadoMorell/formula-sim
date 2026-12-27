@@ -6,6 +6,7 @@ import { SUN } from './world.js';
 import { WET, NOW, VEIL } from './look.js';
 import CAR, { RINGS, UNIT, wheelMaterial } from './model.js';
 import { TYRES } from './car.js';
+import { TEAMS } from './field.js';
 import { real, lit, sculpt, gloveShape, thumbPress, shade } from './skin.js';
 
 /** SEAT: how much higher than the wheel and halo were drawn for the eye sits. */
@@ -13,9 +14,12 @@ const SEAT = .064;
 export const EYE = new THREE.Vector3(0, .72 + SEAT, .40);
 /** What the driver's own car wears. body: paint; ink: letters on it; seam, glint: the joint in the panel; big, nose, stay: names; flash: the painted edge; suit: overalls, their stripe and name. */
 const KITS = {
-  VOL: { body: '#c51310', ink: '#fff', seam: '40,0,4', glint: '255,170,170', big: 'Llamp Energia', bolt: 1, nose: 'VOLTA RÀPIDA', stay: 'Penyal', suit: ['#c4131f', '#f4f4f2', 'NÚVOL', '#fff'], fin: ['#f6f6f4', '#e0141f'] },
+  VOL: { body: '#76274a', ink: '#fff', seam: '34,4,18', glint: '255,190,214', big: 'Llamp Energia', bolt: 1, nose: 'VOLTA RÀPIDA', stay: 'Penyal', suit: ['#76274a', '#a9ccc2', 'NÚVOL', '#fff'], fin: ['#a9ccc2', '#b9c43c'] },
   MON: { body: '#c9cac6', ink: '#15305f', seam: '30,34,44', glint: '255,255,255', big: 'Aigua Montsec', flash: '#b3241b', nose: 'MONTSEC', stay: 'Núvol', suit: ['#d9dad6', '#b3241b', 'MONTSEC', '#15305f'], fin: ['#f1f1ee', '#c3281f'] } };
-let KIT = KITS.VOL, RED = 0xc51310;
+/** The other teams, from their two colours: paint, letters that can be read on it, and overalls. */
+{ const lum = c => [1, 3, 5].reduce((t, i, k) => t + parseInt(c.slice(i, i + 2), 16) * [.3, .59, .11][k], 0) / 255, rgb = (c, m) => [1, 3, 5].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) * m)).join(), far = (c, L) => L.find(q => Math.abs(lum(q) - lum(c)) > .42) || (lum(c) > .5 ? '#141417' : '#ffffff'), nice = s => s.toLowerCase().replace(/(^| )\S/g, m => m.toUpperCase());
+  for (const t of TEAMS) KITS[t.id] ??= { body: t.base, ink: far(t.base, [t.second, t.trim]), seam: rgb(t.base, .22), glint: lum(t.base) > .5 ? '255,255,255' : [1, 3, 5].map(i => Math.round(255 - (255 - parseInt(t.base.slice(i, i + 2), 16)) * .45)).join(), big: nice(t.sponsor), flash: t.second, nose: t.name.toUpperCase().replace(/ (RACING|MOTORSPORT|WORKS)$/, ''), stay: nice(t.sponsor), suit: [t.base, t.second, t.name.toUpperCase().split(' ')[0], far(t.base, [t.trim, t.second])], fin: [t.trim, t.second] }; }
+let KIT = KITS.VOL, RED = 0x76274a;
 const PITCH = .004, INK = 0x0b0c0e, H = .72, SIZE = 1.0;
 const V = (...a) => new THREE.Vector3(...a);
 const WIDE = (z, w = 800) => `${w} expanded ${z}px Saira,"Saira Condensed","Arial",sans-serif`, SLIM = (z, w = 800, i = '') => `${i} ${w} ${z}px "Saira Condensed","Arial Narrow",sans-serif`;

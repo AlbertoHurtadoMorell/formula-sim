@@ -12,8 +12,8 @@ export const fmt = t => t == null || !isFinite(t) ? '–:––.–––' : `${
 export const text = (id, v) => { const n = typeof id === 'string' ? $(id) : id; if (n.textContent !== v) n.textContent = v; };
 export const el = (tag, cls, txt) => { const n = document.createElement(tag); if (cls) n.className = cls; if (txt != null) n.textContent = txt; return n; };
 /** A colour bar that can be told from the row it sits on. */
-const bar = team => { const n = el('span', 'bar'), t = TEAMS[team]; n.style.background = t.base === '#1a1b20' || t.base === '#123a8c' ? t.second : t.base; return n; };
-export const dotColour = team => { const t = TEAMS[team]; return t.base === '#1a1b20' || t.base === '#123a8c' ? t.second : t.base; };
+const bar = team => { const n = el('span', 'bar'), t = TEAMS[team]; n.style.background = dotColour(team); return n; };
+export const dotColour = team => { const t = TEAMS[team]; return ['#1a1b20', '#123a8c', '#ecebe6', '#d5d9dc'].includes(t.base) ? t.second : t.base; };
 const SHORT = { southlake: 'STH', jiangnan: 'JIA', isebay: 'ISE', palms: 'PLM', ileverte: 'VRT', riviera: 'RIV', valles: 'VAL', murtal: 'MUR', midlands: 'MID', ardennes: 'ARD', danubia: 'DAN', dunes: 'DUN', brianza: 'BRI', meseta: 'MST', caspian: 'CAS', straits: 'STR', redhill: 'RED', altiplano: 'ALT', represa: 'REP', mojave: 'MOJ', pearl: 'PRL', marsa: 'MRS', sahra: 'SAH' };
 const km = m => (m / 1000).toFixed(3) + ' km';
 
@@ -63,7 +63,7 @@ export class UI {
   /* ---------- menus ---------- */
   home(o) {
     const put = (id, at, title, sub, done) => { const n = $(id); n.replaceChildren(outline(at), el('b', '', title), el('span', '', sub)); n.classList.toggle('done', !!done); };
-    $('carry').hidden = !o.carry; if (o.carry) put('carry', o.carry.at, o.carry.title, o.carry.text); put('t-season', o.seasonAt, tr('Championship'), o.season); $('t-season').classList.toggle('lead', !o.carry); put('play', o.raceAt, tr('Race'), o.race); put('hot', o.trialAt, tr('Time trial'), o.trial); put('t-day', o.dayAt, tr('Today'), o.day, o.dayDone);
+    $('carry').hidden = !o.carry; if (o.carry) put('carry', o.carry.at, o.carry.title, o.carry.text); put('t-season', o.seasonAt, tr('Championship'), o.season); $('t-season').classList.toggle('lead', !o.carry); put('play', o.raceAt, tr('Race'), o.race); put('hot', o.trialAt, tr('Time trial'), o.trial); $('t-mate').hidden = !o.mates; if (o.mates) { put('t-mate', o.raceAt, tr('With friends'), o.mates); const s = document.createElementNS(SVG, 'svg'); s.setAttribute('viewBox', '0 0 48 48'); s.setAttribute('class', 'two'); s.innerHTML = '<path d="M4 31v-5a11 11 0 0 1 22 0v5H15.500l-2.500-6h13"/><path d="M27.500 15.700A11 11 0 0 1 44 25.200V31H33.500L31 25h13"/>'; $('t-mate').firstChild.replaceWith(s); } put('t-day', o.dayAt, tr('Today'), o.day, o.dayDone);
     const L = o.licence; text('h-grade', String(L.grade + 1)); text('h-lic', L.name); requestAnimationFrame(() => $('h-who').style.setProperty('--p', Math.max(.02, L.part)));
   }
   pick(id, cells, best, dir, goal = {}) {
@@ -93,15 +93,15 @@ export class UI {
   /** The whole season as lines: points after each round for the leaders and you. */
   chart(S) {
     const c = $('s-chart'), W = c.clientWidth, H = c.clientHeight, D = Math.min(3, devicePixelRatio || 1); if (!W) return; c.width = W * D; c.height = H * D; const x = c.getContext('2d'); x.scale(D, D); const n = S.results.length, now = drivers(S), show = [...new Set([...now.slice(0, 5), now.find(d => d.me)])], at = Array.from({ length: n + 1 }, (_, k) => new Map(drivers(S, k).map(d => [d.id, d.pts]))), top = Math.max(25, now[0].pts), n8 = rounds(S).length, X = k => 10 + k * (W - 96) / n8, Y = p => H - 26 - p / top * (H - 46);
-    x.font = `500 13px ${FACE}`; x.fillStyle = '#A6ABB4'; x.strokeStyle = 'rgba(255,255,255,.12)'; x.lineWidth = 1; for (let k = 1; k <= n8; k++) { x.beginPath(); x.moveTo(X(k), 12); x.lineTo(X(k), H - 24); x.stroke(); x.textAlign = 'center'; const step = Math.ceil(34 / ((W - 96) / n8)); if (k % step === (n8 % step)) x.fillText(SHORT[rounds(S)[k - 1]], X(k), H - 7); }
-    const ends = []; for (const d of show.reverse()) { x.strokeStyle = d.me ? '#FF5A3C' : dotColour(d.team); x.lineWidth = d.me ? 4 : 2; x.lineJoin = 'round'; x.beginPath(); at.forEach((m, k) => x[k ? 'lineTo' : 'moveTo'](X(k), Y(m.get(d.id)))); x.stroke(); ends.push({ y: Y(d.pts), d }); } ends.sort((a, b) => a.y - b.y); for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 15); x.textAlign = 'left'; for (const e of ends) { x.fillStyle = e.d.me ? '#FF5A3C' : '#F4F2ED'; x.font = `600 14px ${FACE}`; x.fillText(`${e.d.code} ${e.d.pts}`, X(n) + 8, e.y + 4); }
+    x.font = `500 13px ${FACE}`; x.fillStyle = '#636163'; x.strokeStyle = 'rgba(32,30,32,.14)'; x.lineWidth = 1; for (let k = 1; k <= n8; k++) { x.beginPath(); x.moveTo(X(k), 12); x.lineTo(X(k), H - 24); x.stroke(); x.textAlign = 'center'; const step = Math.ceil(34 / ((W - 96) / n8)); if (k % step === (n8 % step)) x.fillText(SHORT[rounds(S)[k - 1]], X(k), H - 7); }
+    const ends = []; for (const d of show.reverse()) { x.strokeStyle = d.me ? '#A8265C' : dotColour(d.team); x.lineWidth = d.me ? 4 : 2; x.lineJoin = 'round'; x.beginPath(); at.forEach((m, k) => x[k ? 'lineTo' : 'moveTo'](X(k), Y(m.get(d.id)))); x.stroke(); ends.push({ y: Y(d.pts), d }); } ends.sort((a, b) => a.y - b.y); for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 15); x.textAlign = 'left'; for (const e of ends) { x.fillStyle = e.d.me ? '#A8265C' : '#201E20'; x.font = `600 14px ${FACE}`; x.fillText(`${e.d.me ? ME.name : e.d.code} ${e.d.pts}`, X(n) + 8, e.y + 4); }
   }
-  grid(order, id, note, goal) { $('grid').querySelector('.faces').hidden = true; $('grid').querySelector('.plate').hidden = false; text('g-where', note); text('g-goal', tr`Team target: ${low(goal)}`); $('g-rows').replaceChildren(...order.map((q, i) => { const me = q === 'me', d = me ? ME : DRIVERS[q], r = el('div', 'row' + (me ? ' me' : '')); r.append(el('span', 'p', i + 1), bar(d.team), el('span', 'nm', d.name)); return r; })); }
+  grid(order, id, note, goal) { $('g-goal').hidden = !goal; $('grid').querySelector('.faces').hidden = true; $('grid').querySelector('.plate').hidden = false; text('g-where', note); text('g-goal', goal ? tr`Team target: ${low(goal)}` : ''); $('g-rows').replaceChildren(...order.map((q, i) => { const me = q === 'me', d = me ? ME : DRIVERS[q], r = el('div', 'row' + (me ? ' me' : d.man ? ' man' : '')); r.append(el('span', 'p', i + 1), bar(d.team), el('span', 'nm', d.name)); return r; })); }
   /** The strip under a replay. */
   reel(where, part, next) { text('y-where', where); $('y-bar').style.transform = `scaleX(${part.toFixed(4)})`; text('y-cam', { tv: tr('Television'), chase: tr('Behind'), heli: tr('Helicopter'), seat: tr('Cockpit') }[next]); }
   result(o) {
     $('r-film').hidden = !o.film;     text('r-title', o.title); text('r-sub', o.sub); text('r-note', o.note || ''); $('r-again').hidden = !o.again; text('r-next', o.next); $('r-goal').hidden = !o.goal; if (o.goal) { text('r-goal', o.goal.text); $('r-goal').classList.toggle('ok', o.goal.ok); }
-    $('r-rows').replaceChildren(...o.rows.map((r, i) => { const n = el('div', 'row' + (r.me ? ' me' : '')); n.style.setProperty('--i', i); const up = r.start - r.pos;
+    $('r-rows').replaceChildren(...o.rows.map((r, i) => { const n = el('div', 'row' + (r.me ? ' me' : r.man ? ' man' : '')); n.style.setProperty('--i', i); const up = r.start - r.pos;
       n.append(el('span', 'p', r.pos), o.quali ? el('i', 'r', '') : el('i', up > 0 ? 'up' : up < 0 ? 'down' : '', up > 0 ? '▲' + up : up < 0 ? '▼' + -up : '–'), bar(r.team), el('span', 'nm', r.name), el('span', 'r', r.gapText), el('i', 'r' + (r.fastest ? ' fast' : ''), r.bestText), el('b', 'r', r.points ? '+' + r.points : '')); return n; })); requestAnimationFrame(() => { const T = $('r-rows'), m = T.querySelector('.me'); if (m) T.scrollTop = Math.max(0, m.offsetTop - T.offsetTop - T.clientHeight / 2 + 15); });
     $('r-paid').hidden = !o.paid; if (!o.paid) return; $('r-items').replaceChildren(...o.items.map(([t, v]) => { const n = el('span', '', t); n.append(el('b', '', '+' + v)); return n; }));
     // The licence fills up from where it was; past a full bar it starts the next grade.
@@ -109,9 +109,9 @@ export class UI {
   }
   status(list, where) { text('p-where', where); $('p-stats').replaceChildren(...list.map(([v, t]) => { const n = el('div'); n.append(el('b', '', v), el('span', 'lab', t)); return n; })); }
   /** The choices behind a button, just above it. No button: put them away. */
-  choose(b, key, list) {
-    const n = $('menu'); if (!b || (this.menu === key && !n.hidden)) { n.hidden = true; this.menu = null; return; } this.menu = key; n.classList.toggle('two', list.length > 5); n.replaceChildren(...list.map(o => { const q = el('button', o.on ? 'on' : ''); q.dataset.pick = `${key}:${o.v}`; q.append(el('b', '', o.name)); if (o.note) q.append(el('span', '', o.note)); return q; })); n.hidden = false;
-    const s = this.stage, box = b.offsetParent, x = box.offsetLeft + b.offsetLeft, w = n.offsetWidth, top = box.offsetTop, low = top > s.clientHeight / 2; n.style.left = Math.max(12, Math.min(s.clientWidth - w - 12, x)) + 'px'; n.style.bottom = low ? (s.clientHeight - top + 8) + 'px' : 'auto'; n.style.top = low ? 'auto' : top + b.offsetHeight + 8 + 'px';
+  choose(b, key, list, id = key) {
+    const n = $('menu'); if (!b || (this.menu === id && !n.hidden)) { n.hidden = true; this.menu = null; return; } this.menu = id; n.classList.toggle('two', list.length > 5 && list.length < 9); n.classList.toggle('three', list.length > 8 && list.length < 12); n.classList.toggle('many', list.length > 11); n.replaceChildren(...list.map(o => { const q = el('button', o.on ? 'on' : ''); q.dataset.pick = `${key}:${o.v}`; q.disabled = !!o.off; if (o.dot) { const d = el('i', 'dot'); d.style.background = o.dot; q.append(d); } q.append(el('b', '', o.name)); if (o.note) q.append(el('span', '', o.note)); return q; })); n.hidden = false;
+    const s = this.stage, box = b.offsetParent, x = box.offsetLeft + b.offsetLeft, w = n.offsetWidth, top = box.offsetTop + (box.id === 'm-tags' ? b.offsetTop : 0), low = top > s.clientHeight / 2; n.style.left = Math.max(12, Math.min(s.clientWidth - w - 12, x)) + 'px'; n.style.bottom = low ? (s.clientHeight - top + 8) + 'px' : 'auto'; n.style.top = low ? 'auto' : top + b.offsetHeight + 8 + 'px';
   }
   /** After a race: rivals who fit better, offered and never imposed. */
   offered(o) { const n = $('r-offer'); n.hidden = !o; if (!o) return; text('r-offer-t', o.text); text('r-offer-b', o.button); }
@@ -119,7 +119,7 @@ export class UI {
   twice(b, t) { if (this.asked === b) { this.calm(); return true; } this.calm(); this.asked = b; b.dataset.was = b.textContent; b.textContent = t; b.classList.add('sure'); this.askT = setTimeout(() => this.calm(), 3000); return false; }
   calm() { clearTimeout(this.askT); const b = this.asked; if (b) { b.textContent = b.dataset.was; b.classList.remove('sure'); } this.asked = null; }
   /** The whole field on the pause page. */
-  order(rows) { $('p-laps').className = 'two'; $('p-laps').replaceChildren(...rows.map((r, i) => { const n = el('div', 'row' + (r.me ? ' me' : '')); n.append(el('i', '', i + 1), bar(r.team), el('span', 'nm', r.me ? tr('You') : r.name), el('span', 'r', i && r.gap || '')); return n; })); }
+  order(rows) { $('p-laps').className = 'two'; $('p-laps').replaceChildren(...rows.map((r, i) => { const n = el('div', 'row' + (r.me ? ' me' : r.c?.d?.man ? ' man' : '')); n.append(el('i', '', i + 1), bar(r.team), el('span', 'nm', r.me ? tr('You') : r.name), el('span', 'r', i && r.gap || '')); return n; })); }
   laps(list, best) { $('p-laps').className = ''; $('p-laps').replaceChildren(...list.slice(-6).reverse().map(l => { const r = el('div', 'row'); r.append(el('i', '', l.n), el('span', '', fmt(l.t)), el('span', !l.ok ? 'down' : l.t === best ? 'fast' : '', !l.ok ? tr('Deleted') : l.t === best ? tr('Best') : '')); return r; })); }
   settings() {
     $('o-tabs').replaceChildren(...Object.keys(SETTINGS).map(t => { const b = el('button', '', tr(t)); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(this.page === t)); b.dataset.page = t; return b; }));
@@ -166,7 +166,7 @@ export class UI {
   tower(table, on) {
     $('tower').hidden = !on; if (!on) return; const me = table.findIndex(r => r.me);
     const n = table.length, see = 3, tall = 22, from = Math.max(0, Math.min(n - see, me - (see >> 1)));
-    table.forEach((r, i) => { let q = this.rows.get(r.id); if (!q) { const d = r.me ? ME : DRIVERS[r.id]; q = el('div', 'tr' + (r.me ? ' me' : r.id === this.rival ? ' riv' : '')); q.append(el('span', 'p'), bar(d.team), el('span', 'nm', d.name), el('span', 'gap')); $('tower').append(q); this.rows.set(r.id, q); q._i = i; }
+    table.forEach((r, i) => { let q = this.rows.get(r.id); if (!q) { const d = r.me ? ME : DRIVERS[r.id]; q = el('div', 'tr' + (r.me ? ' me' : r.id === this.rival ? ' riv' : d.man ? ' man' : '')); q.append(el('span', 'p'), bar(d.team), el('span', 'nm', d.name), el('span', 'gap')); $('tower').append(q); this.rows.set(r.id, q); q._i = i; }
       const k = i - from, vis = k >= 0 && k < see; if (q._k !== k) { q._k = k; q.style.transform = `translateY(${Math.max(-1, Math.min(see, k)) * tall}px)`; } if (q._v !== vis) { q._v = vis; q.classList.toggle('on', vis); }
       if (vis) { text(q.firstChild, String(i + 1)); text(q.lastChild, r.gap); q.lastChild.classList.toggle('hot', !!r.hot); } if (q._i !== i) { if (vis && r.me && q._i !== undefined && this.racing) { q.classList.remove('won', 'lost'); void q.offsetWidth; q.classList.add(i < q._i ? 'won' : 'lost'); } q._i = i; } });
   }

@@ -8,7 +8,7 @@ import { NOW } from './look.js';
 /** The stand-in track under a car that is only on show. */
 export const STILL = { h: 1, y: 0, k: 0, at: () => 0 };
 /** One colour for every helmet. */
-export const HATS = ['#f4f2ea', '#e2261d', '#ffd21f', '#1667d9', '#14a35c', '#ff7a1a', '#7a2fd0', '#0fb5c4', '#f05a9d', '#101216', '#b7d63a', '#c9ccd2', '#8c1220', '#0b3d91', '#e8b04a', '#3ad0a0', '#d94f2b', '#5a6b7a', '#ffffff', '#c4131f'];
+export const HATS = ['#f4f2ea', '#e2261d', '#ffd21f', '#1667d9', '#14a35c', '#ff7a1a', '#7a2fd0', '#0fb5c4', '#f05a9d', '#101216', '#b7d63a', '#c9ccd2', '#8c1220', '#0b3d91', '#e8b04a', '#3ad0a0', '#d94f2b', '#5a6b7a', '#ffffff', '#b9c43c'];
 const EXTRA = new THREE.Matrix4().makeScale(UNIT, UNIT, UNIT), NONE = new THREE.Matrix4().makeScale(0, 0, 0);
 
 export class Grid {

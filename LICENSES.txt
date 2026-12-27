@@ -56,8 +56,8 @@ The parts below were made by other people and stay under their own licences.
 8. THE PICTURE A PHONE SCANS (lib/uqr.js): uqr 0.1.3, after a generator by Project
    Nayuki, MIT, below.
 
-9. SERVICES, NOT PARTS OF THE GAME: when a player pairs a phone with a computer, the
-   two connect through the PeerJS cloud server, the public message brokers of EMQX
+9. SERVICES, NOT PARTS OF THE GAME: when a player pairs a phone with a computer, or
+   races with friends, the devices connect through the PeerJS cloud server, the public message brokers of EMQX
    and HiveMQ, and STUN servers. None of them made, endorses or answers for this
    game.
 

@@ -27,12 +27,12 @@ export function autopilot(car, prof, out, pace = .95) {
 /** Rivals are solid to each other: wheel to wheel they move apart, nose to tail the one behind lifts, and nobody ever drives through anybody. */
 export function separate(cars, dt) {
   for (let n = 0; n < 2; n++) for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
-    const a = cars[i], b = cars[j]; if (a.gone || b.gone) continue; const d = a.prog - b.prog, l = a.lat - b.lat, near = Math.abs(l), far = Math.abs(d); if (far > 5.8 || near > 2.1) continue;
+    const a = cars[i], b = cars[j]; if (a.gone || b.gone || (a.led && b.led)) continue; const d = a.prog - b.prog, l = a.lat - b.lat, near = Math.abs(l), far = Math.abs(d); if (far > 5.8 || near > 2.1) continue;
     const back = d > 0 ? b : a, lead = d > 0 ? a : b, T = a.track;
-    if (far > 4 && near < 1.5) { if (back.bad) continue; back.v = Math.min(back.v, lead.v - (5.9 - far) * 3); if (far < 5.4) { const p = Math.min(5.4 - far, 9 * dt); back.prog -= p; back.place(); } continue; }
+    if (far > 4 && near < 1.5) { if (back.bad || back.led) continue; back.v = Math.min(back.v, lead.v - (5.9 - far) * 3); if (far < 5.4) { const p = Math.min(5.4 - far, 9 * dt); back.prog -= p; back.place(); } continue; }
     const sg = l === 0 ? (a.id < b.id ? 1 : -1) : Math.sign(l), push = Math.min((2.1 - near) * .5, 5.5 * dt); let made = 0;
-    for (const [q, s] of [[a, sg], [b, -sg]]) { if (q.bad) continue; const w0 = T.at(T.w[0], q.prog) - 1.05 + (q.over || 0), w1 = T.at(T.w[1], q.prog) - 1.05 + (q.over || 0), was = q.lat; q.lat = clamp(q.lat + s * push, -w1, w0); q.off += q.lat - was; made += Math.abs(q.lat - was); if (q.vy * s < 0) q.vy *= .8; q.place(); }
-    if (!n) back.v -= (near < 1.6 ? 14 : 2.5) * dt; if (near < 1.5 && made < push) back.v -= 22 * dt;                                 // no road left to move over: somebody has to give in
+    for (const [q, s] of [[a, sg], [b, -sg]]) { if (q.bad || q.led) continue; const w0 = T.at(T.w[0], q.prog) - 1.05 + (q.over || 0), w1 = T.at(T.w[1], q.prog) - 1.05 + (q.over || 0), was = q.lat; q.lat = clamp(q.lat + s * push, -w1, w0); q.off += q.lat - was; made += Math.abs(q.lat - was); if (q.vy * s < 0) q.vy *= .8; q.place(); }
+    if (back.led) continue; if (!n) back.v -= (near < 1.6 ? 14 : 2.5) * dt; if (near < 1.5 && made < push) back.v -= 22 * dt;                                 // no road left to move over: somebody has to give in
   }
 }
 
@@ -41,7 +41,7 @@ export function separate(cars, dt) {
 export const ROOM = 3.3, GIVE = 1.3;
 export function giveRoom(cars, me, dt) {
   for (const r of cars) {
-    if (r.gone || r.bad || r.over > 0) continue; const L = r.track.length, d = ((r.prog - me.prog) % L + L * 1.5) % L - L / 2, ml = me.lat + clamp((me.vl || 0) * .45, -1.6, 1.6), l = r.lat - ml, near = Math.abs(l); if (Math.abs(d) > 7.5 || near > ROOM) { r.shy = 0; r.gave = Math.max(0, (r.gave || 0) - dt * .9); continue; }
+    if (r.gone || r.led || r.bad || r.over > 0) continue; const L = r.track.length, d = ((r.prog - me.prog) % L + L * 1.5) % L - L / 2, ml = me.lat + clamp((me.vl || 0) * .45, -1.6, 1.6), l = r.lat - ml, near = Math.abs(l); if (Math.abs(d) > 7.5 || near > ROOM) { r.shy = 0; r.gave = Math.max(0, (r.gave || 0) - dt * .9); continue; }
     if (Math.abs(d) > 5.6 && Math.abs(r.lat - me.lat) < 1.7) continue;   // nose to tail: following distance handles it
     const T = r.track, sg = Math.sign(r.lat - me.lat) || 1, w0 = T.at(T.w[0], r.prog) - 1.05, w1 = T.at(T.w[1], r.prog) - 1.05, was = r.lat, leant = (me.vl || 0) * sg > .3, beaten = d < -2.2;
     r.shy = Math.min(1, (r.shy || 0) + dt * 6); let go = Math.min((ROOM - near) * 6, 6.5) * r.shy * dt; if (leant && !beaten) go = Math.min(go, Math.max(0, GIVE - (r.gave || 0)));
@@ -115,6 +115,15 @@ export class Rival {
     } else { this.v = 0; this.ax = 0; }
     this.prog += this.v * dt; this.place();
   }
+  /** A car that is driven on another device. n: the last report { t, prog, lat, v, vl, turn, brake, bad, flag }, clock: the race clock now. It goes to where the car must be by this moment, without a jump unless it is far away. */
+  follow(dt, clock) {
+    const n = this.net, T = this.track, age = clamp(clock - n.t, -.25, 1.2), at = n.prog + n.v * age + .5 * clamp(n.a || 0, -30, 12) * Math.min(age, .3) ** 2, side = n.lat + n.vl * clamp(age, 0, .3), miss = at - this.prog, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)); this.gone = n.gone ? 1 : 0;
+    if (Math.abs(miss) > 25 || dt > .5) { this.prog = at; this.lat = side; this.v = n.v; } else { this.v += (n.v - this.v) * Math.min(1, dt * 14); this.prog += this.v * dt + miss * Math.min(1, dt * 7); this.lat += (side - this.lat) * Math.min(1, dt * 10); }
+    this.ax += ((n.a || 0) - this.ax) * Math.min(1, dt * 8); this.brake = n.brake; this.drift = wrap(this.drift + wrap(n.turn - this.drift) * Math.min(1, dt * 14)); this.steer = clamp(T.at(T.k, this.prog) * 3.4 - this.drift * .5, -.4, .4); this.spinA += (n.bad === 1 ? this.v * .4 : this.v / .36) * dt; this.since += dt; this.vy = 0;
+    if (n.bad !== this.bad) { this.bad = n.bad; this.badT = 0; } this.badT += this.bad ? dt : 0; this.flagT = n.flag ? 1 : 0; this.loss = n.bad === 1 ? .5 : 0; this.go = 0; this.place();
+  }
+  /** The other device has fallen silent: from here on this car drives itself. */
+  awake() { const T = this.track; Object.assign(this, { off: this.lat - T.at(T.line, this.prog), since: 5, go: 0, drift: 0, loss: 0, slip: 0, move: 0, dive: 0, vy: 0, held: 0, round: 0, cell: .5, yel: 0, over: Math.max(0, this.lat > 0 ? this.lat - (T.at(T.w[0], this.prog) - 1.15) : -this.lat - (T.at(T.w[1], this.prog) - 1.15)) }); this.offT = this.off; if (this.bad && this.bad !== 4) { this.bad = 0; this.flagT = 0; } }
   /** cars: everything on track with {prog, lat, v, me} */
   update(dt, cars, racing) {
     if (!racing) return;
@@ -133,7 +142,7 @@ export class Rival {
     goal = Math.min(goal, PULL.top); if (this.done) goal = Math.min(goal, 55); if (this.yel) goal *= .985;
     // Look at traffic ahead, alongside and behind.
     let away = false, near = 1e9, block = null, chase = 1e9, hunter = null, beside = null, you = null, youD = 0;
-    for (const o of cars) { if (o === this || o.gone || (o.bad === 4 && Math.abs(o.lat - this.lat) > 2.4)) continue; const d = ((o.prog - s) % L + L * 1.5) % L - L / 2; if (d > 90 || d < -70) { if (o.me) { you = o; youD = d; } continue; } const gap = Math.abs(o.lat - this.lat); if (o.me) { you = o; youD = d; }
+    for (const o of cars) { if (o === this || o.gone || (o.bad === 4 && Math.abs(o.lat - this.lat) > 2.4)) continue; const d = ((o.prog - s) % L + L * 1.5) % L - L / 2; if (o.me && (!you || Math.abs(d) < Math.abs(youD))) { you = o; youD = d; } if (d > 90 || d < -70) continue; const gap = Math.abs(o.lat - this.lat);
       if (d > 3 && d < 60 && gap < 2.3) tow = Math.max(tow, (1 - d / 62) * Math.min(1, (2.3 - gap) * 1.2)); if (d > 0 && d < 80 && gap < 2.5) dirt = Math.max(dirt, 1 - d / 80);
       if (d > -5.4 && d < 9 + Math.max(0, v - o.v) * 1.7 + v * .2 && gap < (o.me ? 4.4 : 3.2) && d < near) { near = d; block = o; }
       if (Math.abs(d) < 5.6) beside = o; else if (d < 0 && -d < 8 + v * .35 && -d < chase) { chase = -d; hunter = o; } }
