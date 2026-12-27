@@ -157,7 +157,8 @@ export class Car {
     this.sub = 0; this.subK = 1 / sub; this.dtU = dt; for (let k = 0; k < sub; k++) this.step(q, input, slopeF * G, slopeL * G, load);
     this.walls(); this.feel(dt, load);
     const gy = (g[0].gy + g[1].gy + g[2].gy + g[3].gy) / 4;
-    this.y += (gy - this.y) * Math.min(1, dt * 30);
+    // It climbs as fast as the road does; smoothing alone would leave it half a metre inside a steep hill at speed. gy is the ground where this step began.
+    this.y += (gy - this.y) * Math.min(1, dt * 30) - (slopeF * this.vx + slopeL * this.vy) * dt;
     this.slopePitch = Math.atan(-slopeF); this.slopeRoll = Math.atan(slopeL);
     // Sprung body attitude, only for the eye.
     this.pitch += (clamp(this.ax, -55, 25) * .00042 - this.pitch) * Math.min(1, dt * 11);
