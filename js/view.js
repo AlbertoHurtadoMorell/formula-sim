@@ -91,7 +91,7 @@ export class View {
   /** Marks what the cockpit is going to cover, a little inside its outline, so the road behind it is never worked out. */
   veil(cockpit) {
     const m = this.veilM ??= (() => { const q = new THREE.MeshBasicMaterial({ color: 0x2a2a2a, side: THREE.DoubleSide, toneMapped: false }), u = this.veilPx = { value: new THREE.Vector2() }; q.onBeforeCompile = s => { s.uniforms.inset = u; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 inset;').replace('#include <project_vertex>', '#include <project_vertex>\nvec2 nn=(projectionMatrix*modelViewMatrix*vec4(normal,0.)).xy; gl_Position.xy-=nn/(length(nn)+1e-5)*inset*gl_Position.w; gl_Position.z=-gl_Position.w*.99999;'); }; return q; })();
-    this.veilPx.value.set(5 / this.rt.width, 5 / this.rt.height); const r = this.r, auto = r.shadowMap.autoUpdate, c = cockpit.cam; r.shadowMap.autoUpdate = false; c.layers.set(VEIL); cockpit.scene.overrideMaterial = m; r.render(cockpit.scene, c); cockpit.scene.overrideMaterial = null; c.layers.set(0); r.shadowMap.autoUpdate = auto;
+    this.veilPx.value.set(5 / this.rt.width, 5 / this.rt.height); const r = this.r, auto = r.shadowMap.autoUpdate, c = cockpit.cam; r.shadowMap.autoUpdate = false; r.info.render.frame++;   /* a new count, or three.js takes the arms for sent already and masks where they were a picture ago */ c.layers.set(VEIL); cockpit.scene.overrideMaterial = m; r.render(cockpit.scene, c); cockpit.scene.overrideMaterial = null; c.layers.set(0); r.shadowMap.autoUpdate = auto;
   }
   pass(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.qs, this.qc); }
   /** Blurs a small picture in place, first across, then down. */
