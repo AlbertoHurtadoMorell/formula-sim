@@ -30,7 +30,7 @@ const once = list => list[Math.floor(Math.random() * list.length)];
 
 export const SETTINGS = {
   Driving: [
-    ['cam', tr('Camera'), [['seat', tr('Cockpit')], ['chase', tr('Behind')]], tr('Behind shows the whole car on the road in front of you.')],
+    ['cam', tr('Camera'), [['seat', tr('Cockpit')], ['high', tr('Above')], ['chase', tr('Behind')]], tr('Above looks over the driver’s helmet. Behind shows the whole car on the road.')],
     ['style', tr('Driving style'), [['pro', tr('Pro')], ['sport', tr('Sport')]], tr('Pro leaves grip and DRS to you. Sport helps you hold the road and opens the DRS for you.')],
     ['gears', tr('Gears'), [['auto', tr('Automatic')], ['manual', tr('Manual')]], tr('Works with Pro and Sport alike. Manual puts a paddle above each pedal.')],
     ['steer', tr('Steering'), [['tilt', tr('Tilt')], ['touch', tr('Thumb')]], tr('Thumb steering puts both pedals under the right thumb.')],

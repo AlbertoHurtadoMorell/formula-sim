@@ -4,7 +4,7 @@ import * as THREE from '../lib/three.module.min.js';
 import { loft, merge, tint, at, strut, canvasTex, rand } from './geo.js';
 import { SUN } from './world.js';
 import { WET, NOW, VEIL } from './look.js';
-import CAR, { RINGS, UNIT, wheelMaterial } from './model.js';
+import CAR, { RINGS, UNIT, carve, mechMaterial, paintMaterial, wheelMaterial } from './model.js';
 import { TYRES } from './car.js';
 import { COATS, TEAMS } from './field.js';
 import { real, lit, sculpt, gloveShape, thumbPress, shade } from './skin.js';
@@ -12,6 +12,8 @@ import { real, lit, sculpt, gloveShape, thumbPress, shade } from './skin.js';
 /** SEAT: how much higher than the wheel and halo were drawn for the eye sits. */
 const SEAT = .064;
 export const EYE = new THREE.Vector3(0, .72 + SEAT, .40);
+/** The camera on the hoop over the driver's head: where it sits, how far it looks down, and its lens. */
+export const MAST = { y: 1.35, z: .97, down: .24, lens: 50 };
 /** What the driver's own car wears. body: paint; ink: letters on it; seam, glint: the joint in the panel; big, nose, stay: names; flash: the painted edge; suit: overalls, their stripe and name. */
 /** What the overalls and the paint in the driver's view are called: one kit for every coat. */
 export const kitOf = n => 'kit' + n;
@@ -75,7 +77,7 @@ function sideTex(k, name = KIT.big) {
     for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(30,6,8,${r() * .10})`; x.fillRect(r() * w, r() * h, 1 + r() * 7, 1 + r() * 2); } }, { clamp: true, aniso: 16 });
 }
 function cowlTex() {
-  return canvasTex(1024, 512, (x, w, h) => { x.fillStyle = KIT.body; x.fillRect(0, 0, w, h); x.fillStyle = KIT.ink; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = WIDE(38, 700); x.fillText(KIT.nose, w / 2, h * .80, w * .42); x.strokeStyle = `rgba(${KIT.seam},.6)`; x.lineWidth = 2; x.beginPath(); x.moveTo(0, h * .45); x.lineTo(w, h * .45); x.stroke(); }, { clamp: true, aniso: 16 });
+  return canvasTex(1024, 512, (x, w, h) => { x.fillStyle = KIT.body; x.fillRect(0, 0, w, h); x.fillStyle = KIT.ink; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = WIDE(38, 700); x.save(); x.translate(w / 2, h * .80); x.scale(1, -1); x.fillText(KIT.nose, 0, 0, w * .42); x.restore(); x.strokeStyle = `rgba(${KIT.seam},.6)`; x.lineWidth = 2; x.beginPath(); x.moveTo(0, h * .45); x.lineTo(w, h * .45); x.stroke(); }, { clamp: true, aniso: 16 });
 }
 /** Mirror stay: name written along it. Wheel winglet: carbon with a red and white flash. */
 const stayTex = (k, wide = 1) => canvasTex(1024, 128, (x, w, h) => { x.fillStyle = KIT.body; x.fillRect(0, 0, w, h); x.fillStyle = KIT.ink; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = SLIM(92, 600, 'italic'); x.save(); if (k < 0) { x.translate(w, 0); x.scale(-1, 1); x.translate(w * .755, h * .52); } else x.translate(w * .245, h * .52); x.scale(wide, 1); x.fillText(KIT.stay, 0, 0, w * .23); x.restore(); }, { clamp: true, aniso: 16 });
@@ -229,6 +231,16 @@ export class Cockpit {
     for (const { s, g, arm } of this.sides) { g.position.x = s * x; arm.scale.x = k; arm.position.x = s * .272 * (1 - k); } this.room = Math.max(0, Math.atan(wide) - Math.atan(out) - .012); this.reach = 1 / (EYE.z + .655) / (1 + out * out); this.stays.forEach((m, i) => { m.map?.dispose(); m.map = stayTex(i ? 1 : -1, 1 / k); });
   }
 
+  /** What only the camera over the driver's head can see: the driver from behind, and the car to both sides. o: { coat, cut, row, no, hat }. */
+  crown(o) {
+    if (this.above) return this.above; const G = this.above = new THREE.Group(), L = CAR.lod[0], u = { soil: { value: .35 } }, body = paintMaterial(u), rest = mechMaterial(u); this.car.add(G);
+    const id = new THREE.InstancedBufferAttribute(new Float32Array([o.coat, o.cut, o.row, o.no]), 4), hat = new THREE.InstancedBufferAttribute(new Float32Array(o.hat.toArray()), 3), put = (g, m, z = 0, y = 0, k = 1) => { g.setAttribute('aI', id); g.setAttribute('aH', hat); const q = new THREE.InstancedMesh(g, m, 1); q.setMatrixAt(0, new THREE.Matrix4().makeScale(UNIT * k, UNIT * k, UNIT * k).setPosition(0, y, z)); q.castShadow = q.receiveShadow = true; q.frustumCulled = false; G.add(q); return q; };
+    const flank = top => (x, y, z) => Math.abs(x) > .30 && y < (z > -.40 ? top : .56) && z > -.60 && z < 1.3; const pods = carve(L.paint, ['rest'], flank(.80)), P = pods.attributes.position, K = 32767 / UNIT;
+    // The body tucks in under the painted shoulder of the cockpit, whose outer edge runs like this.
+    for (let i = 0; i < P.count; i++) { const x = Math.abs(P.array[i * 4]) / K, z = P.array[i * 4 + 2] / K, edge = z < .2 ? .285 + .156 * Math.max(0, z + .6) : .41 + .03 * (z - .2), top = .632 + Math.max(0, x - edge - .012) * 1.6 - Math.max(0, edge + .02 - x) * 1.9; if (P.array[i * 4 + 1] / K > top) P.array[i * 4 + 1] = top * K; } put(pods, body); put(carve(L.mech, ['rest', 'floor'], flank(.46)), rest); put(carve(L.mech, ['hat'], () => true), rest, .30, .02);
+    // Shoulders in the race suit under the helmet.
+    const suit = real(cloth(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9 }), .5), { dust: 0 }), g = merge([tint(new THREE.SphereGeometry(1, 36, 20), RED, at(0, .47, .46, 0, 0, 0, .235, .20, .15))]); g.setAttribute('wool', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3)); const m = new THREE.Mesh(g, suit); m.castShadow = m.receiveShadow = true; G.add(m); return G;
+  }
   wheel(add, carbon, matte, metal, satin) {
     const W = this.sw = new THREE.Group(); this.tilt = new THREE.Group(); this.tilt.position.set(0, H - .127, -.320); this.tilt.rotation.x = -.30; this.tilt.scale.setScalar(SIZE); this.tilt.add(W); this.car.add(this.tilt);
     const all = [...EDGE, ...EDGE.slice(1, -1).reverse().map(([x, y]) => [-x, y])], s = new THREE.Shape(new THREE.CatmullRomCurve3(all.map(p => V(p[0], p[1], 0)), true, 'catmullrom', .35).getPoints(180).map(p => new THREE.Vector2(p.x, p.y)));
@@ -296,6 +308,7 @@ export class Cockpit {
   /** A blow, in metres a second for the head: sideways, up, forward. */
   knock(x, y, z) { this.blow = [x, y, z]; }
   update(dt, car, world, hud, set) {
+    this.high = !!set.high; this.mast = MAST; this.near.color.setHex(this.high ? 0x08080a : 0x1f1f20); if (this.high) this.crown(set.high).visible = true; else if (this.above) this.above.visible = false;
     const g = this.car; g.rotation.order = 'YXZ'; g.rotation.set(car.slopePitch + car.pitch + (car.sus?.p || 0) * (set.shake ? 1 : .3), car.yaw, car.slopeRoll + car.roll - (car.sus?.r || 0) * (set.shake ? 1 : .3));
     this.sun.target.position.set(0, .6, 0); const sus = car.sus || { z: 0, p: 0, r: 0 }, alive = set.shake ? 1 : .3; g.position.y = sus.z * alive;
     if (NOW.look.night) { // Every floodlight comes from ahead, passes over and falls behind, dragging the shadow of the halo across the cockpit.
@@ -325,6 +338,8 @@ export class Cockpit {
     // On a narrow screen the head may only turn as far as both mirrors stay whole.
     const lean = this.cam.position.x * (this.reach || 0), rm = this.room ?? .17, turn = Math.max(lean - rm, Math.min(lean + rm, this.look));
     this.cam.rotation.set(PITCH - car.pitch * .6 + h.z * .28 + bump * shake * .75 + Math.sin(n * 38) * dz, turn + Math.sin(n * 29 + 1) * dz * .6, -car.roll * .5 + cl(h.x * .55, .03) + sway * shake * .45 + Math.sin(n * 23) * dz);
+    // The camera on the hoop is bolted to the car: it feels the road, but has no neck.
+    if (this.high) { this.cam.position.set(sway * shake * .3, MAST.y + bump * shake * .4, MAST.z); this.cam.rotation.set(-MAST.down + bump * shake * .3, 0, sway * shake * .2); }
     g.updateMatrixWorld(true); lit.uInv.value.copy(g.matrixWorld).invert(); { const w = WET.value; w.z = Math.min(1, v / 75); w.y = (w.y + dt * (.03 + w.z * .7)) % 64; }
     this.pylon.visible = set.pylon !== 'off'; for (const m of this.pod) m.visible = set.pylon === 'on'; this.pylon.material = set.pylon === 'on' ? this.solid : this.ghostly; this.pylon.castShadow = set.pylon === 'on';
   }

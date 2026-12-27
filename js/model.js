@@ -12,6 +12,12 @@ export function piece(g, names, but = false) {
   const src = g.index.array, P = g.userData.parts, L = Object.entries(P).filter(([k]) => names.includes(k) !== but).flatMap(q => q[1]), I = new src.constructor(L.reduce((t, q) => t + q[1], 0)); let k = 0; for (const [a, n] of L) { I.set(src.subarray(a, a + n), k); k += n; }
   const o = new THREE.BufferGeometry(); for (const a in g.attributes) o.setAttribute(a, g.attributes[a]); o.setIndex(new THREE.BufferAttribute(I, 1)); o.boundingSphere = g.boundingSphere; return o;
 }
+/** The triangles of a geometry whose middle passes the test (in metres), as a small geometry of its own. */
+export function carve(g, names, keep) {
+  const I = g.index.array, P = g.attributes.position.array, k = UNIT / 32767, seen = new Map(), ix = []; for (const n of names) for (const [a, c] of g.userData.parts[n] || []) for (let i = a; i < a + c; i += 3) { const m = [0, 1, 2].map(j => (P[I[i] * 4 + j] + P[I[i + 1] * 4 + j] + P[I[i + 2] * 4 + j]) * k / 3); if (!keep(...m)) continue; for (let j = 0; j < 3; j++) { const v = I[i + j]; if (!seen.has(v)) seen.set(v, seen.size); ix.push(seen.get(v)); } }
+  const o = new THREE.BufferGeometry(), from = [...seen.keys()]; for (const a in g.attributes) { const s = g.attributes[a], n = s.itemSize, b = new s.array.constructor(from.length * n); from.forEach((v, i) => { for (let j = 0; j < n; j++) b[i * n + j] = s.array[v * n + j]; }); const q = new THREE.BufferAttribute(b, n, s.normalized); if (s.gpuType) q.gpuType = s.gpuType; o.setAttribute(a, q); }
+  o.setIndex(ix); o.boundingSphere = g.boundingSphere; return o;
+}
 /** Drivers on their feet, in three poses and two levels of detail each: { win, trophy, stand }. */
 let crew = null; export function loadPeople() {
   return crew ??= loadCar().then(() => import('./shape-people.js')).then(m => { const b = bytes(m.default); const n = new DataView(b).getUint32(4, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 8, n))), o = 8 + n, get = ([at, len], K) => new K(b, o + at, len); return Object.fromEntries(Object.entries(head).map(([k, L]) => [k, L.map(g => whole(null, { p: get(g.p, Int16Array), n: get(g.o, Int16Array), i: get(g.i, Uint16Array), a: get(g.a, Uint8Array), b: get(g.b, Uint8Array), v: g.n }))])); }).catch(e => { crew = null; throw e; });
