@@ -1,4 +1,5 @@
 // The championship's teams and drivers. All invented.
+import { tr } from './lang.js';
 /** base, second, trim: the livery. cut: which pattern it uses. */
 export const TEAMS = [
   { id: 'VOL', name: 'Volta Ràpida', base: '#c8101e', second: '#141417', trim: '#ffffff', cut: 0, sponsor: 'LLAMP ENERGIA' },
@@ -20,8 +21,8 @@ export const DRIVERS = [
   D('Larsen', 'LAR', 7, 5, .28, .9, .5, .9, .3, 1, .3), D('Mbeki', 'MBE', 9, 71, .22, .5, 1, .6, 1, .3, .7), D('Ustinov', 'UST', 8, 66, .14, .6, .4, .5, .6, .6, .8), D('Ishikawa', 'ISH', 9, 30, .06, .7, .7, .7, .5, .7, .5)];
 /** What the engineer knows about somebody, if there is anything to know. behind: he is the one attacking. */
 export function trait(d, behind, wet) {
-  if (behind) return d.nerve >= .85 ? 'Dives late, cover the inside.' : d.nerve <= .4 ? 'Careful driver. Hold your line.' : wet && d.rain >= .9 ? 'Very quick in the rain.' : '';
-  return wet && d.rain <= .5 ? 'Weak in the rain.' : d.guard >= .85 ? 'Always covers the inside. Try round the outside.' : d.guard <= .4 ? 'Leaves the door open.' : d.steady <= .5 ? 'Makes mistakes under pressure.' : d.care <= .45 ? 'Hard on the tyres. Wait for the end.' : '';
+  if (behind) return d.nerve >= .85 ? tr('Dives late, cover the inside.') : d.nerve <= .4 ? tr('Careful driver. Hold your line.') : wet && d.rain >= .9 ? tr('Very quick in the rain.') : '';
+  return wet && d.rain <= .5 ? tr('Weak in the rain.') : d.guard >= .85 ? tr('Always covers the inside. Try round the outside.') : d.guard <= .4 ? tr('Leaves the door open.') : d.steady <= .5 ? tr('Makes mistakes under pressure.') : d.care <= .45 ? tr('Hard on the tyres. Wait for the end.') : '';
 }
-export const ME = { name: 'You', code: 'YOU', team: 0, no: 24 };
+export const ME = { name: tr('You'), code: 'YOU', team: 0, no: 24 };
 export const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];

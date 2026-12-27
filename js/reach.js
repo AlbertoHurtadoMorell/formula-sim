@@ -1,0 +1,14 @@
+// Moving through the menus without a pointer: from the phone that serves as the controller.
+const shown = b => { const r = b.getBoundingClientRect(); if (r.width < 8 || r.height < 8 || b.disabled) return null; const x = r.left + r.width / 2, y = r.top + r.height / 2, box = b.closest('.table, .lg, #o-list, .wrap'); if (box) { const q = box.getBoundingClientRect(); if (x < q.left || x > q.right) return null; } else if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return null; const s = getComputedStyle(b); if (s.visibility === 'hidden' || s.pointerEvents === 'none') return null; const hit = !box && document.elementFromPoint(x, y); if (hit && !b.contains(hit) && !hit.contains(b)) return null; return { b, x, y, r }; };
+let at = null; const mark = b => { at?.classList.remove('here'); at = b; if (b) { b.classList.add('here'); b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } };
+const all = root => { const m = root.querySelector('#menu:not([hidden])') || root.querySelector('#k-list:not([hidden])') || root; return [...m.querySelectorAll('button, textarea')].map(shown).filter(Boolean); };
+const chief = L => (L.find(q => q.b.matches('.on, .lead') && q.b.closest('#menu, #k-list, .deck')) || L.find(q => q.b.matches('.start, .prime')) || L.find(q => q.b.matches('.tile')) || L[0])?.b;
+/** dir: left, right, up or down. */
+export function move(root, dir) {
+  const L = all(root); if (!L.length) return; const now = L.find(q => q.b === at); if (!now) { mark(chief(L)); return; } const [dx, dy] = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[dir]; let best = null, far = 1e9;
+  for (const q of L) { if (q === now) continue; const a = dx ? (dx > 0 ? q.r.left - now.r.right : now.r.left - q.r.right) : dy > 0 ? q.r.top - now.r.bottom : now.r.top - q.r.bottom, go = (q.x - now.x) * dx + (q.y - now.y) * dy; if (go < 6 || a < -Math.min(dx ? q.r.width : q.r.height, dx ? now.r.width : now.r.height) * .5) continue; const off = dx ? Math.max(0, Math.max(q.r.top - now.r.bottom, now.r.top - q.r.bottom)) : Math.max(0, Math.max(q.r.left - now.r.right, now.r.left - q.r.right)), side = Math.abs(dx ? q.y - now.y : q.x - now.x), d = Math.max(0, a) + off * 3 + side * .25; if (d < far) { far = d; best = q; } }
+  if (best) mark(best.b);
+}
+/** Presses the button that is marked. false: there was none yet, now there is. */
+export function press(root) { const L = all(root), q = L.find(o => o.b === at); if (!q) { if (L.length) mark(chief(L)); return !L.length ? null : false; } const b = q.b; b.click(); setTimeout(() => { if (!b.isConnected) { const o = b.dataset, M = all(root), same = M.find(m => Object.keys(o).length && Object.keys(o).every(k => m.b.dataset[k] === o[k])); mark(same ? same.b : chief(M)); } }, 30); return true; }
+export function clear() { mark(null); }

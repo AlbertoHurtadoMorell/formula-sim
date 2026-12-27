@@ -29,7 +29,7 @@ export class Input {
   level(gas, brk) { const f = this.feet ??= [['#z-gas .ped', '#z-pad .ped:not(.br)'], ['#z-brk .ped', '#z-pad .ped.br']].map(q => ({ n: q.map(s => this.stage.querySelector(s)), v: -1 })); [gas, brk].forEach((v, i) => { if (Math.abs(f[i].v - v) > .015 || (v === 0 && f[i].v !== 0)) { f[i].v = v; for (const n of f[i].n) n.style.setProperty('--v', v.toFixed(2)); } }); }
   /** The steering rail appears under the thumb, wherever it lands. */
   railAt(x, y) { const r = this.rail, w = r.offsetWidth, h = r.offsetHeight, W = this.stage.clientWidth, H = this.stage.clientHeight; if (x === undefined) { r.style.transform = ''; return; } r.style.transform = `translate(${clamp(x - w / 2, 8, W / 2 - w) - r.offsetLeft}px,${clamp(y - h / 2, 8, H - h - 8) - r.offsetTop}px)`; }
-  gear(z, p) { this.shifts.push(z === 'up' ? 1 : -1); if (p && !p.pad) p.z = z; for (const n of [$('z-' + z), $('gs')]) { n.classList.remove('hit', 'hup', 'hdn'); void n.offsetWidth; n.classList.add(n.id === 'gs' ? 'h' + z : 'hit'); } }
+  gear(z, p) { this.shifts.push(z === 'up' ? 1 : -1); this.onGear?.(z === 'up' ? 1 : -1); if (p && !p.pad) p.z = z; for (const n of [$('z-' + z), $('gs')]) { n.classList.remove('hit', 'hup', 'hdn'); void n.offsetWidth; n.classList.add(n.id === 'gs' ? 'h' + z : 'hit'); } }
   /** Thumb mode: brake on the left of the pad, throttle on the right, firmer toward the outer edges. */
   press(p) {
     const n = this.padEl, L = n.offsetLeft, W = n.offsetWidth, split = L + W * .42, d = p.x - split;
@@ -65,7 +65,7 @@ export class Input {
   up(e) { const p = this.pt.get(e.pointerId); if (!p) return; const q = p.hold || p; if (!p.pad && (q.id || q.z) && ['gas', 'brk'].includes(q.id || q.z)) this.latch[q.id || q.z] = { t: performance.now(), v: q.v }; this.pt.delete(e.pointerId); if (p.z === 'steer') this.railAt(); this.paint(); }
   paint() { const on = new Set([...this.pt.values()].map(p => p.z)); for (const z of this.zones) z.classList.toggle('on', on.has(z.id.slice(2))); this.padEl.classList.toggle('gas', on.has('gas')); this.padEl.classList.toggle('brk', on.has('brk')); }
   /** Boost (0) or rear wing (1): the switch itself, and a note for the driver's thumb. */
-  click(i) { if (i) this.drsOn = !this.drsOn; else this.boostOn = !this.boostOn; this.clicks |= 1 << i; }
+  click(i) { this.onClick?.(i); if (i) this.drsOn = !this.drsOn; else this.boostOn = !this.boostOn; this.clicks |= 1 << i; }
   clear() { this.pt.clear(); this.shifts.length = this.taps.length = 0; this.boostOn = this.drsOn = false; this.ksteer = 0; this.latch = {}; this.railAt(); this.paint(); this.level(0, 0); }
 
   /** Looks up, before any tap, whether this view may read phone movement: 'granted', 'prompt', 'denied', 'unavailable' or null when unknown. */
@@ -106,7 +106,7 @@ export class Input {
     return this.axis < 0 ? null : q[this.axis] * .0174533 * this.gain;
   }
   /** However the phone is held now becomes straight ahead. */
-  recentre() { this.centre = this.tilt === null ? 0 : clamp(this.tilt, -.45, .45); }
+  recentre() { this.onCentre?.(); this.centre = this.tilt === null ? 0 : clamp(this.tilt, -.45, .45); }
 
   read(dt, speed) {
     const s = this.state, now = performance.now(), k = this.keys; let steer = 0, gas = 0, brk = 0, touch = false;
@@ -124,6 +124,8 @@ export class Input {
     const g = navigator.getGamepads?.()[0]; if (g) { const a = g.axes[0] || 0; if (Math.abs(a) > .08) steer = Math.sign(a) * ((Math.abs(a) - .08) / .92) ** 1.5; gas = Math.max(gas, g.buttons[7]?.value || 0); brk = Math.max(brk, g.buttons[6]?.value || 0); const was = this.gp || {}, b = n => !!g.buttons[n]?.pressed; if (b(0) && !was.a) this.shifts.push(1); if (b(2) && !was.x) this.shifts.push(-1); if (b(1) && !was.b) this.click(0); if (b(3) && !was.y) this.click(1); if (b(9) && !was.s) this.taps.push('pause'); this.gp = { a: b(0), x: b(2), b: b(1), y: b(3), s: b(9) }; }
     // Steady hands are smoothed a lot, quick turns hardly at all: no tremor on the straights and no delay in the corners.
     steer = smooth(this.hands ??= {}, steer, dt);
+    // The phone in the player's hands, when it is only the controller. Its page has already smoothed it.
+    { const f = this.far; if (f && now - f.t < 450) { if (Math.abs(this.ksteer) <= .001) steer = f.steer; gas = Math.max(gas, f.gas); brk = Math.max(brk, f.brk); } }
     const boost = this.boostOn;
     this.level(gas, brk); s.steer = steer; s.throttle = gas; s.brake = brk; s.boost = boost; s.drs = this.drsOn;
     this.knob.style.transform = `translateX(${steer * 100}%)`; return s;

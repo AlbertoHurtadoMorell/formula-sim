@@ -1,19 +1,20 @@
 // The championship as a team to run: money, parts of the car, a sponsor with a wish, a rival. Rules only, no drawing.
+import { tr, many } from './lang.js';
 import { DRIVERS, ME, POINTS, TEAMS } from './field.js';
 import { CIRCUITS, SKY, create, drivers, eight, place, rounds } from './season.js';
 import { LEVELS, levelOf } from './race.js';
 
 /** Everything that can be made better. at: where it sits on the car. gain: what one step brings. */
 export const PARTS = {
-  front: { name: 'Front wing', at: [-.62, .30, -2.45], cost: 1, gain: { corner: 1 } },
-  brakes: { name: 'Brakes', at: [-.95, .36, -1.836], cost: .7, gain: { brake: 2.5 } },
-  floor: { name: 'Floor', at: [-.82, .12, .62], cost: 1.25, gain: { corner: 1.5 } },
-  battery: { name: 'Battery', at: [-.60, .46, -.42], cost: .8, gain: { boost: 2.5 } },
-  engine: { name: 'Engine', at: [0, .98, .78], cost: 1.3, gain: { speed: 1.3 } },
-  rear: { name: 'Rear wing', at: [-.34, .92, 2.36], cost: .9, gain: { speed: 1.2 } } };
+  front: { name: tr('Front wing'), at: [-.62, .30, -2.45], cost: 1, gain: { corner: 1 } },
+  brakes: { name: tr('Brakes'), at: [-.95, .36, -1.836], cost: .7, gain: { brake: 2.5 } },
+  floor: { name: tr('Floor'), at: [-.82, .12, .62], cost: 1.25, gain: { corner: 1.5 } },
+  battery: { name: tr('Battery'), at: [-.60, .46, -.42], cost: .8, gain: { boost: 2.5 } },
+  engine: { name: tr('Engine'), at: [0, .98, .78], cost: 1.3, gain: { speed: 1.3 } },
+  rear: { name: tr('Rear wing'), at: [-.34, .92, 2.36], cost: .9, gain: { speed: 1.2 } } };
 export const PART = Object.keys(PARTS), TOP = 4, PRICE = [700, 1200, 1900, 2800];
 /** The four things a driver feels, each from 0 to 10. */
-export const FEEL = [['corner', 'Cornering'], ['speed', 'Top speed'], ['brake', 'Braking'], ['boost', 'Boost']];
+export const FEEL = [['corner', tr('Cornering')], ['speed', tr('Top speed')], ['brake', tr('Braking')], ['boost', tr('Boost')]];
 export const feel = P => Object.fromEntries(FEEL.map(([k]) => [k, PART.reduce((s, p) => s + (PARTS[p].gain[k] || 0) * P[p], 0)]));
 /** Factors for the car model. Two steps on every part make it equal to the standard car. */
 export function spec(P) { return { down: .945 + .011 * P.front + .0165 * P.floor, drag: 1.035 - .0175 * P.rear, power: .97 + .015 * P.engine, stop: .94 + .03 * P.brakes, pack: .75 + .125 * P.battery }; }
@@ -25,8 +26,8 @@ const PAY = [3000, 2500, 2150, 1900, 1720, 1560, 1420, 1300, 1200, 1110, 1030, 9
 export const worth = n => Math.max(.9, Math.min(1.4, 1 + (n - 60) * .0091)); const rateOf = S => S.rate ?? LEVELS[S.level] ?? 60;
 /** What a sponsor can wish for. ok(r): was it done. */
 export const WISH = {
-  points: { icon: 'flag', text: 'Finish in the top 10', short: 'top 10', ok: r => r.pos <= 10 }, five: { icon: 'flag', text: 'Finish in the top 5', short: 'top 5', ok: r => r.pos <= 5 }, podium: { icon: 'cup', text: 'Finish on the podium', short: 'podium', ok: r => r.pos <= 3 },
-  duel: { icon: 'duel', text: 'Finish ahead of your rival', short: 'beat rival', ok: r => r.duel }, clean: { icon: 'shield', text: 'No contact, no penalty', short: 'clean race', ok: r => r.clean }, gain: { icon: 'up', text: 'Gain three places', short: '3 places up', ok: r => r.start - r.pos >= 3 }, fast: { icon: 'watch', text: 'Set the fastest lap', short: 'fastest lap', ok: r => r.fastest } };
+  points: { icon: 'flag', text: tr('Finish in the top 10'), short: tr('top 10'), ok: r => r.pos <= 10 }, five: { icon: 'flag', text: tr('Finish in the top 5'), short: tr('top 5'), ok: r => r.pos <= 5 }, podium: { icon: 'cup', text: tr('Finish on the podium'), short: tr('podium'), ok: r => r.pos <= 3 },
+  duel: { icon: 'duel', text: tr('Finish ahead of your rival'), short: tr('beat rival'), ok: r => r.duel }, clean: { icon: 'shield', text: tr('No contact, no penalty'), short: tr('clean race'), ok: r => r.clean }, gain: { icon: 'up', text: tr('Gain three places'), short: tr('3 places up'), ok: r => r.start - r.pos >= 3 }, fast: { icon: 'watch', text: tr('Set the fastest lap'), short: tr('fastest lap'), ok: r => r.fastest } };
 /** Partners who are looking for a car. row: their line on the sheet of lettering the car wears. */
 const HOUSES = [['Llamp Energia', 0], ['Talaia Rellotges', 10], ['Cims Esport', 11], ['Port Nou Banc', 12], ['Vent Mòbil', 13], ['Solera Solar', 14]];
 const pickN = (L, n) => { const a = [...L], o = []; while (o.length < n && a.length) o.push(a.splice(Math.random() * a.length | 0, 1)[0]); return o; };
@@ -56,8 +57,8 @@ export function equip(S) {
 function near(S, not) { const d = drivers(S), i = d.findIndex(q => q.me), L = [d[i - 1], d[i + 1], d[i - 2], d[i + 2]].filter(q => q && q.id !== not); return (L[0] || d.find(q => !q.me)).id; }
 /** Money for a race and what changes until the next one. r: { pos, start, goal, clean, hits, offs, pen, fastest, order }. Returns the lines of the statement: [icon, text, amount, done]. */
 export function settle(S, r) {
-  (S.rates ??= []).push(rateOf(S)); const k = worth(rateOf(S)), n = v => Math.round(v * k / 10) * 10, his = r.order.indexOf(S.rival) + 1, duel = r.pos < his, o = { ...r, duel }, L = [['flag', 'Prize money', n(PAY[r.pos - 1]), 1]]; if (r.pos <= r.goal) L.push(['target', 'Team target', n(400), 1]);
-  L.push(['duel', `Ahead of ${DRIVERS[S.rival].name}`, duel ? n(350) : 0, duel ? 1 : 0]); if (S.deal) { const ok = WISH[S.deal.wish].ok(o); L.push([WISH[S.deal.wish].icon, `Sponsor: ${WISH[S.deal.wish].short}`, ok ? S.deal.bonus : 0, ok ? 1 : 0]); } if (r.spare) L.push(['rew', `${r.spare} rewind${r.spare > 1 ? 's' : ''} unused`, n(80 * r.spare), 1]); if (r.fastest && S.deal?.wish !== 'fast') L.push(['watch', 'Fastest lap', n(150), 1]); const fix = Math.min(450, (r.hits || 0) * 90 + (r.offs || 0) * 30, Math.max(0, S.money + L.reduce((t, q) => t + q[2], 0))); if (fix) L.push(['fix', 'Repairs', -fix, 0]);
+  (S.rates ??= []).push(rateOf(S)); const k = worth(rateOf(S)), n = v => Math.round(v * k / 10) * 10, his = r.order.indexOf(S.rival) + 1, duel = r.pos < his, o = { ...r, duel }, L = [['flag', tr('Prize money'), n(PAY[r.pos - 1]), 1]]; if (r.pos <= r.goal) L.push(['target', tr('Team target'), n(400), 1]);
+  L.push(['duel', tr`Ahead of ${DRIVERS[S.rival].name}`, duel ? n(350) : 0, duel ? 1 : 0]); if (S.deal) { const ok = WISH[S.deal.wish].ok(o); L.push([WISH[S.deal.wish].icon, tr`Sponsor: ${WISH[S.deal.wish].short}`, ok ? S.deal.bonus : 0, ok ? 1 : 0]); } if (r.spare) L.push(['rew', many(r.spare, '{0} rewind unused', '{0} rewinds unused'), n(80 * r.spare), 1]); if (r.fastest && S.deal?.wish !== 'fast') L.push(['watch', tr('Fastest lap'), n(150), 1]); const fix = Math.min(450, (r.hits || 0) * 90 + (r.offs || 0) * 30, Math.max(0, S.money + L.reduce((t, q) => t + q[2], 0))); if (fix) L.push(['fix', tr('Repairs'), -fix, 0]);
   const total = L.reduce((t, q) => t + q[2], 0), from = S.money; S.money += total; S.duel ??= [0, 0]; S.duel[duel ? 0 : 1]++; const met = { id: S.rival, won: duel, score: [...S.duel] };
   // The others spend their money too: every race three teams bring something new.
   const up = pickN(TEAMS.map((_, i) => i).filter(i => i !== ME.team), 3); for (const i of up) S.form[i] = Math.min(6, (S.form[i] || 0) + 1);
@@ -70,18 +71,18 @@ export const growth = S => ({ all: -.009 + .017 * S.round / Math.max(1, rounds(S
 export function weekend(S) { const roll = n => { let h = ((S.made || 1) % 2147483647) ^ (S.round * 7919 + n * 104729 + 13); h = Math.imul(h ^ (h >>> 15), 2246822519); h = Math.imul(h ^ (h >>> 13), 3266489917); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }; return DRIVERS.map((_, i) => roll(i * 2 + 1) + roll(i * 2 + 2) - 1); }
 /** What the paddock says about it, if anybody stands out. */
 export function talk(S) {
-  if (!S.round && S.year > 1) return 'Everybody found speed over the winter. The rivals are stronger than last year.';
+  if (!S.round && S.year > 1) return tr('Everybody found speed over the winter. The rivals are stronger than last year.');
   const w = weekend(S), up = w.map((v, i) => [v, i]).filter(([v, i]) => v < -.55 && i > 1 && i < 15).sort((a, b) => a[0] - b[0])[0], down = w.map((v, i) => [v, i]).filter(([v, i]) => v > .5 && i < 5).sort((a, b) => b[0] - a[0])[0];
-  return down && (!up || S.round % 2) ? `${DRIVERS[down[1]].name} is struggling this weekend. A chance for us.` : up ? `${DRIVERS[up[1]].name} is flying this weekend. Keep an eye on them.` : '';
+  return down && (!up || S.round % 2) ? tr`${DRIVERS[down[1]].name} is struggling this weekend. A chance for us.` : up ? tr`${DRIVERS[up[1]].name} is flying this weekend. Keep an eye on them.` : '';
 }
 const TOP1 = POINTS[0];
 /** What the title needs today, said before one of the last three races. */
 export function stakes(S) {
   const n = rounds(S).length - S.round, d = drivers(S), me = d.find(q => q.me); if (n > 3 || n < 1 || !S.round) return ''; const r = d.find(q => !q.me), up = me.pts - r.pts;
-  if (up > TOP1 * n) return 'The title is already ours. Enjoy this one.'; if (-up > TOP1 * n) return '';
-  if (n > 1) return `${n} races left. ${up > 0 ? `You lead ${r.name} by ${up}.` : up < 0 ? `${r.name} leads you by ${-up}.` : `You and ${r.name} are level.`}`;
-  if (up > 0) { let k = 1; while (k < 11 && up + (POINTS[k] || 0) > TOP1) k++; return `${r.name} is ${up} behind. ${k > 10 ? 'Just finish and' : k > 1 ? `${place(k)} is enough and` : 'Win and'} the title is ours.`; }
-  if (-up >= TOP1) return ''; if (me.pos > 2) return `${r.name} leads you by ${-up}. We need the win, and some luck.`; let k = 2; while ((POINTS[k - 1] || 0) >= TOP1 + up) k++; return k > 2 ? `${r.name} leads you by ${-up}. Win, with them ${place(k)} or lower, and the title is ours.` : 'Win, and the title is ours.';
+  if (up > TOP1 * n) return tr('The title is already ours. Enjoy this one.'); if (-up > TOP1 * n) return '';
+  if (n > 1) return many(n, '{0} race left.', '{0} races left.') + ' ' + (up > 0 ? tr`You lead ${r.name} by ${up}.` : up < 0 ? tr`${r.name} leads you by ${-up}.` : tr`You and ${r.name} are level.`);
+  if (up > 0) { let k = 1; while (k < 11 && up + (POINTS[k] || 0) > TOP1) k++; return tr`${r.name} is ${up} behind.` + ' ' + (k > 10 ? tr('Just finish and the title is ours.') : k > 1 ? tr`${place(k)} is enough and the title is ours.` : tr('Win, and the title is ours.')); }
+  if (-up >= TOP1) return ''; if (me.pos > 2) return tr`${r.name} leads you by ${-up}. We need the win, and some luck.`; let k = 2; while ((POINTS[k - 1] || 0) >= TOP1 + up) k++; return k > 2 ? tr`${r.name} leads you by ${-up}. Win, with them ${place(k)} or lower, and the title is ours.` : tr('Win, and the title is ours.');
 }
 /** At the flag: is it decided? pos: my place, ahead: who finished before me, in order. Nobody behind me can do better than the place after mine. */
 export function decided(S, pos, ahead) {

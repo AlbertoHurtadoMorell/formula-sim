@@ -1,5 +1,6 @@
 // Four-wheel vehicle model: combined-slip tyres, aero load, 8-speed gearbox, limited-slip differential.
 // Body axes: vx forward, vy left, r yaw rate (left positive). Heading 0 looks along -z.
+import { tr } from './lang.js';
 import { G } from './track.js';
 import { shapeA } from './feel.js';
 
@@ -14,8 +15,8 @@ const ICE = 655e3;
 export const SPEC = { mass: 808, inertia: 1080, cl: 6.0, cd: 1.3, mu: 1.86, ice: 655e3, ers: 165e3, battery: 4.4e6, stop: 1 };
 /** Grip of each tyre against the amount of water on the road (0 dry, .5 rain, 1 downpour), how fast it wears and where it likes to be warm. */
 export const TYRES = {
-  soft: { name: 'Soft', key: 'S', col: '#ff3b30', mu: 1.028, wear: 1.95, win: 98, rain: [1, .70, .52] }, medium: { name: 'Medium', key: 'M', col: '#ffd23a', mu: 1, wear: 1, win: 100, rain: [1, .69, .50] }, hard: { name: 'Hard', key: 'H', col: '#f4f2ed', mu: .987, wear: .42, win: 104, rain: [1, .66, .48] },
-  inter: { name: 'Intermediate', key: 'I', col: '#25d471', mu: 1, wear: 1, win: 80, rain: [.90, .82, .69] }, wet: { name: 'Wet', key: 'W', col: '#45a8ff', mu: 1, wear: .7, win: 74, rain: [.83, .795, .755] } };
+  soft: { name: tr('Soft@tyre'), key: 'S', col: '#ff3b30', mu: 1.028, wear: 1.95, win: 98, rain: [1, .70, .52] }, medium: { name: tr('Medium@tyre'), key: 'M', col: '#ffd23a', mu: 1, wear: 1, win: 100, rain: [1, .69, .50] }, hard: { name: tr('Hard@tyre'), key: 'H', col: '#f4f2ed', mu: .987, wear: .42, win: 104, rain: [1, .66, .48] },
+  inter: { name: tr('Intermediate'), key: 'I', col: '#25d471', mu: 1, wear: 1, win: 80, rain: [.90, .82, .69] }, wet: { name: tr('Wet'), key: 'W', col: '#45a8ff', mu: 1, wear: .7, win: 74, rain: [.83, .795, .755] } };
 /** A long race is harder on tyres than a short one: soft wins over three laps, medium and hard over eight or more. */
 export const wearOver = laps => 1 + .42 * (1 - Math.exp(-(Math.max(3, laps) - 3) / 3.2));
 export const wetGrip = (tyre, water) => { const r = TYRES[tyre].rain; return water < .5 ? r[0] + (r[1] - r[0]) * water * 2 : r[1] + (r[2] - r[1]) * (water * 2 - 1); };
