@@ -115,15 +115,30 @@ export class Rival {
     } else { this.v = 0; this.ax = 0; }
     this.prog += this.v * dt; this.place();
   }
-  /** A car that is driven on another device. n: the last report { t, prog, lat, v, vl, turn, brake, bad, flag }, clock: the race clock now. It goes to where the car must be by this moment, without a jump unless it is far away. */
-  follow(dt, clock) {
-    const n = this.net, T = this.track, age = clamp(clock - n.t, -.25, 1.2), at = n.prog + n.v * age + .5 * clamp(n.a || 0, -30, 12) * Math.min(age, .3) ** 2, side = n.lat + n.vl * clamp(age, 0, .3), miss = at - this.prog, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)); this.gone = n.gone ? 1 : 0;
-    if (Math.abs(miss) > 25 || dt > .5) { this.prog = at; this.lat = side; this.v = n.v; } else { this.v += (n.v - this.v) * Math.min(1, dt * 14); this.prog += this.v * dt + miss * Math.min(1, dt * 7); this.lat += (side - this.lat) * Math.min(1, dt * 10); }
-    this.ax += ((n.a || 0) - this.ax) * Math.min(1, dt * 8); this.brake = n.brake; this.drift = wrap(this.drift + wrap(n.turn - this.drift) * Math.min(1, dt * 14)); this.steer = clamp(T.at(T.k, this.prog) * 3.4 - this.drift * .5, -.4, .4); this.spinA += (n.bad === 1 ? this.v * .4 : this.v / .36) * dt; this.since += dt; this.vy = 0;
+  /** A report from the device that drives this car: { t, prog, lat, v, vl, turn, brake, bad, flag, gone, wing }, t on the common race clock. One that comes too late to tell anything new is left out. */
+  hear(q, now) {
+    const n = this.net; if (q.t <= n.t && n.t - q.t < 5) return false; const d = q.t - n.t, a = d > .015 && d < 1 && n.at ? clamp((q.v - n.v) / d, -58, 20) : 0, k = clamp(q.v / Math.max(8, this.track.at(this.prof.v, q.prog)), .04, 1.1);
+    n.a = (n.a || 0) + (a - (n.a || 0)) * (d < .06 ? .45 : .7); n.k = n.k == null || d > 2 || d < 0 ? k : n.k + (k - n.k) * Math.min(1, d * 2.5); Object.assign(n, q, { at: now, fresh: true }); return true;
+  }
+  /** Where a car must have got to since its last report. e: { p, v, l, vl, age }. At first it goes on as it was; then it brakes and turns as the road asks of it, at the pace its driver has shown. */
+  guess(e, h) {
+    const n = this.net, T = this.track; e.age += h; const w = clamp(1.5 - e.age / .2, 0, 1), lim = T.at(this.prof.v, e.p) * (n.k ?? 1), own = n.bad ? -9 : e.v > lim ? Math.max(-48, (lim - e.v) * 6) : Math.min(12 * (1 - (e.v / 105) ** 2), (lim - e.v) * 3), a = (n.a || 0) * w + own * (1 - w), v = Math.max(0, e.v + a * h);
+    e.p += (e.v + v) / 2 * h; e.v = v; e.a = a; e.vl *= Math.exp(-h * 3.5); e.l += e.vl * h; if (e.age > .5 && !n.bad && e.v > 12) e.l += (T.at(T.line, e.p) - e.l) * Math.min(1, h * .7);
+  }
+  /** A car that is driven on another device. clock: the race clock now. It is shown where it must be by this moment, not where it was when the report left. If that was wrong by a little, the difference melts away while it drives; after a longer silence it gains or loses the distance on the road, as a car would. It only moves at once when nobody is there to see it. */
+  follow(dt, clock, me) {
+    const n = this.net, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)); let e = this.est; this.gone = n.gone ? 1 : 0; const snap = this.snap && n.fresh && clock - n.t < .5; if (snap) this.snap = false; // this picture stood still a while: be where the others are, at once
+   
+    if (!e || n.fresh) { const age = clamp(clock - dt - n.t, -.3, 3); e = this.est = { p: n.prog, v: n.v, l: n.lat, vl: n.vl, a: n.a || 0, age: 0, u: e?.u }; n.fresh = false; if (age < 0) { e.p += e.v * age; e.l += e.vl * age; } else for (let t = age; t > 1e-4; t -= .03) this.guess(e, Math.min(t, .03)); }
+    let x = this.prog - e.p, y = this.lat - e.l; const L = this.track.length, off = p => me ? Math.abs(((p - me.prog) % L + L * 1.5) % L - L / 2) : 0; this.guess(e, dt);
+    if (Math.abs(x) > 70 && off(this.prog) > 380 && off(e.p) > 380 || Math.abs(x) > 900 || snap) { this.prog = e.p; y = 0; e.u = e.v; }
+    else { const big = Math.abs(x) > 12, cap = x > 0 ? .7 + e.v * (big ? .5 : .3) : 4 + e.v * (big ? .5 : .3), want = e.v - clamp(x * (big ? 1.6 : 5), -cap, cap), u = e.u ?? this.v; e.u = u + clamp(want - u, -95 * dt, 95 * dt); this.prog += e.u * dt; y -= clamp(y * Math.min(1, dt * 7), -6 * dt, 6 * dt); }   // it speeds up and slows down for it, but never harder than a car can
+    this.lat = e.l + y; this.v += (e.v - this.v) * Math.min(1, dt * 14);
+    this.ax += (e.a - this.ax) * Math.min(1, dt * 8); this.brake = e.age < .4 ? n.brake : e.a < -6 ? 1 : 0; this.drift = wrap(this.drift + wrap((e.age < .4 ? n.turn : 0) - this.drift) * Math.min(1, dt * 12)); this.steer = clamp(this.track.at(this.track.k, this.prog) * 3.4 - this.drift * .5, -.4, .4); this.spinA += (n.bad === 1 ? this.v * .4 : this.v / .36) * dt; this.since += dt; this.vy = 0;
     if (n.bad !== this.bad) { this.bad = n.bad; this.badT = 0; } this.badT += this.bad ? dt : 0; this.flagT = n.flag ? 1 : 0; this.loss = n.bad === 1 ? .5 : 0; this.go = 0; this.place();
   }
   /** The other device has fallen silent: from here on this car drives itself. */
-  awake() { const T = this.track; Object.assign(this, { off: this.lat - T.at(T.line, this.prog), since: 5, go: 0, drift: 0, loss: 0, slip: 0, move: 0, dive: 0, vy: 0, held: 0, round: 0, cell: .5, yel: 0, over: Math.max(0, this.lat > 0 ? this.lat - (T.at(T.w[0], this.prog) - 1.15) : -this.lat - (T.at(T.w[1], this.prog) - 1.15)) }); this.offT = this.off; if (this.bad && this.bad !== 4) { this.bad = 0; this.flagT = 0; } }
+  awake() { const T = this.track; this.est = null; Object.assign(this, { off: this.lat - T.at(T.line, this.prog), since: 5, go: 0, drift: 0, loss: 0, slip: 0, move: 0, dive: 0, vy: 0, held: 0, round: 0, cell: .5, yel: 0, over: Math.max(0, this.lat > 0 ? this.lat - (T.at(T.w[0], this.prog) - 1.15) : -this.lat - (T.at(T.w[1], this.prog) - 1.15)) }); this.offT = this.off; if (this.bad && this.bad !== 4) { this.bad = 0; this.flagT = 0; } }
   /** cars: everything on track with {prog, lat, v, me} */
   update(dt, cars, racing) {
     if (!racing) return;

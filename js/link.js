@@ -75,7 +75,7 @@ export class Link {
   /** o: { who: the guest's name in a room of several, post, sw: lines shared by all of them }. */
   constructor(code, host, on, o = {}) {
     this.code = code; this.host = host; this.on = on; this.o = o; this.live = false; this.line = null; this.ways = new Set(); this.quiet = 0; this.look();
-    let was = performance.now(); this.watch = setInterval(() => { const n = performance.now(), d = Math.min(700, n - was); was = n; if (!this.live) return; if (this.direct) { this.quiet = 0; return; } this.wire({ k: 'on' }); this.quiet += d; if (this.quiet > (this.host ? 6000 : 9000)) this.gone(); }, 500);   // time spent frozen, as while a circuit loads, does not count
+    let was = performance.now(); this.watch = setInterval(() => { const n = performance.now(), d = Math.min(700, n - was); was = n; if (!this.live) return; if (this.direct) { this.quiet = 0; return; } this.mend(); this.wire({ k: 'on' }); this.quiet += d; if (this.quiet > (this.host ? 6000 : 9000)) this.gone(); }, 500);   // time spent frozen, as while a circuit loads, does not count
   }
   get direct() { return !!this.line; }
   /** Can any of the services be reached? */
@@ -110,23 +110,28 @@ export class Link {
     if (m.id !== this.id) return; this.quiet = 0; if (!this.host) this.found();
     if (m.k === 'yo' && !this.host && !this.kinds.has('yo')) { this.kinds.add('yo'); this.best = from; this.wire({ k: 'go' }, true); this.up(true); }
     else if (m.k === 'go' && this.host) this.up(true); else if (m.k === 'now') this.take(m.d); else if (m.k === 'say') this.hear(m.n, m.d);
+    else if (m.k === 'again' && this.host && this.live && !this.line && performance.now() - (this.triedAt || 0) > 3000) { this.triedAt = performance.now(); if (this.byBroker) { this.ways.delete(this.byBroker); try { this.byBroker.pc.close(); } catch { /* already gone */ } } await this.offer('offer'); }
     else if (m.k === 'answer' && this.host && this.byBroker?.pc.signalingState === 'have-local-offer') await this.byBroker.pc.setRemoteDescription({ type: 'answer', sdp: m.sdp });
     else if (m.k === 'offer' && !this.host && !this.kinds.has('offer')) { this.kinds.add('offer'); const own = await this.answer(m.sdp); if (own) this.wire({ k: 'answer', sdp: own }, true); }
   }
   up(v) { if (this.live === v) return; this.live = v; if (v) { this.quiet = 0; clearTimeout(this.asked); this.on.live?.(); } }
   way() { const pc = new RTCPeerConnection(ICE), w = { pc }; this.ways.add(w); pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) this.cut(w); else if (pc.connectionState === 'disconnected') setTimeout(() => { if (pc.connectionState === 'disconnected') this.cut(w); }, 2500); }; return w; }
   hold(w, c) {
-    w[c.label] = c; c.onopen = () => { if (!this.ways.has(w) || w.now?.readyState !== 'open' || w.say?.readyState !== 'open') return; w.up = true; this.line ??= w; this.up(true); };
-    c.onclose = () => this.cut(w); c.onmessage = e => { if (!this.ways.has(w)) return; try { const m = JSON.parse(e.data); if (c.label === 'say') this.hear(m.n, m.d); else this.take(m); } catch { /* damaged */ } };
+    w[c.label] = c; c.onopen = () => { if (!this.ways.has(w) || w.now?.readyState !== 'open' || w.say?.readyState !== 'open') return; w.up = true; if (!this.line) { this.line = w; this.lineT = performance.now(); } this.had = true; this.tries = 0; this.up(true); };
+    c.onclose = () => this.cut(w); c.onmessage = e => { if (!this.ways.has(w)) return; this.lineT = performance.now(); try { const m = JSON.parse(e.data); if (c.label === 'say') this.hear(m.n, m.d); else this.take(m); } catch { /* damaged */ } };
   }
   take(a) { if (Array.isArray(a) && a[0] > this.last) { this.last = a[0]; this.on.now?.(a); } }
   hear(n, m) { if (n > this.heard && m) { this.heard = n; this.on.say?.(m); } }
   now(a) {
-    if (!this.live) return; const c = this.line?.now; if (c) { if (c.readyState === 'open' && c.bufferedAmount < 4000) c.send(JSON.stringify([++this.seq, ...a])); return; }
-    const t = performance.now(), k = a.join(); if (t - (this.sent || 0) < (k === this.same ? 200 : this.o.who ? 95 : 40) || !this.via || this.via.ws.bufferedAmount > 1500) return; this.sent = t; this.same = k; this.wire({ k: 'now', d: [++this.seq, ...a] });
+    if (!this.live) return; const c = this.line?.now, n = ++this.seq; if (c) { if (c.readyState === 'open' && c.bufferedAmount < 4000) c.send(JSON.stringify([n, ...a])); if (!this.faint(600)) return; }
+    const t = performance.now(), k = a.join(); if (t - (this.sent || 0) < (k === this.same ? 200 : this.o.who ? 95 : 40) || !this.via || this.via.ws.bufferedAmount > 1500) return; this.sent = t; this.same = k; this.wire({ k: 'now', d: [n, ...a] });
   }
-  say(m) { if (!this.live) return; const o = { n: ++this.said, d: m }, c = this.line?.say; if (c?.readyState === 'open') c.send(JSON.stringify(o)); else this.wire({ k: 'say', ...o }, true); }
-  drop() { const all = [...this.ways]; this.ways.clear(); this.line = this.OFFER = this.byBroker = null; for (const w of all) try { w.pc.close(); } catch { /* already gone */ } }
+  /** Between friends the straight line is never silent for long. When it is, whatever is sent goes by the brokers as well, until it answers or is given up. */
+  faint(ms) { return !!this.o.who && performance.now() - this.lineT > ms; }
+  /** The straight line was lost, and the brokers carry on: the guest asks for a new one now and then. */
+  mend() { const t = performance.now(); if (this.host || !this.o.who || !this.had || this.line || (this.tries || 0) > 7 || t - (this.triedAt || 0) < 6000) return; this.triedAt = t; this.tries = (this.tries || 0) + 1; for (const w of [...this.ways]) { this.ways.delete(w); try { w.pc.close(); } catch { /* already gone */ } } this.kinds.delete('offer'); this.wire({ k: 'again' }, true); }
+  say(m) { if (!this.live) return; const o = { n: ++this.said, d: m }, c = this.line?.say, open = c?.readyState === 'open'; if (open) c.send(JSON.stringify(o)); if (!open || this.faint(3500)) this.wire({ k: 'say', ...o }, true); }
+  drop() { const all = [...this.ways]; this.ways.clear(); this.lineT = 0; this.line = this.OFFER = this.byBroker = null; for (const w of all) try { w.pc.close(); } catch { /* already gone */ } }
   /** A straight way broke. Another carries on, or a broker, if the other side still answers there. */
   cut(w) { if (!this.ways.delete(w)) return; try { w.pc.close(); } catch { /* already gone */ } if (this.line !== w) return; this.line = [...this.ways].find(v => v.up) || null; if (this.line || !this.live) return; if (!this.via) this.gone(); else this.quiet = this.host ? 3000 : 4000; }
   shut() { clearTimeout(this.asked); this.drop(); if (!this.o.post) { this.post?.close(); this.sw?.close(); } this.post = this.sw = null; }

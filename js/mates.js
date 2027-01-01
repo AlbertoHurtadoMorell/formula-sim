@@ -11,7 +11,7 @@ import { WEB } from './app.js';
 
 /** Friends can only meet at the game's own address. */
 export const TOGETHER = WEB && typeof RTCPeerConnection === 'function' && !!globalThis.crypto?.subtle;
-const V = 1, KINDS = ['race', 'cup4', 'cup8', 'cup23'], PACE = ['none', 'medium', 'hard', 'expert', 'champion'], LAPS = ['3', '5', '8', '12'], SKIES = ['dry', 'cloud', 'turns', 'drizzle', 'rain', 'storm', 'dries'], TYRE = ['soft', 'medium', 'hard'];
+const V = 2, KINDS = ['race', 'cup4', 'cup8', 'cup23'], PACE = ['none', 'medium', 'hard', 'expert', 'champion'], LAPS = ['3', '5', '8', '12'], SKIES = ['dry', 'cloud', 'turns', 'drizzle', 'rain', 'storm', 'dries'], TYRE = ['soft', 'medium', 'hard'];
 /** From the moment the grid is shown to the first lamp, and how long nobody hears from a car before it drives itself. */
 const SHOW = 6, SILENT = 2500, LATE = 150, GONE = 45000;
 const mix = L => { const a = [...L]; for (let i = a.length; i-- > 1;) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }, num = (v, a, b, d = a) => Number.isFinite(+v) ? Math.max(a, Math.min(b, +v)) : d, one = (v, L, d = L[0]) => L.includes(v) ? v : d;
@@ -53,7 +53,7 @@ export class Mates {
   }
   everybody() { return this.host ? [this.me, ...this.folk.values()] : []; }
   heard(w, m) {
-    let f = this.folk.get(w); if (m.e === 'time') { this.net.to(w)?.say({ e: 'time', a: +m.a, b: Date.now() }); return; } if (m.e === 'bye') { if (f) { this.folk.delete(w); if (!this.cup) this.seats.delete(w); this.c.ui.toast(tr`${f.name} has left`, 2600); this.publish(); } return; } if (m.e !== 'me') return;
+    let f = this.folk.get(w); if (m.e === 'time') { this.net.to(w)?.say({ e: 'time', a: +m.a, b: this.mono() }); return; } if (m.e === 'hit') { if (f && m.id === this.run?.id) this.struck(f.seat, m, w); return; } if (m.e === 'bye') { if (f) { this.folk.delete(w); if (!this.cup) this.seats.delete(w); this.c.ui.toast(tr`${f.name} has left`, 2600); this.publish(); } return; } if (m.e !== 'me') return;
     if (m.v !== V) { this.net.to(w)?.say({ e: 'old', v: V }); return; } if (!f) { if (this.banned?.has(w)) { this.net.to(w)?.say({ e: 'bye' }); return; } if (this.folk.size >= BAYS - 1) { this.net.to(w)?.say({ e: 'full' }); return; } const used = new Set([0, ...[...this.folk.values()].map(q => q.k)]); let k = 1; while (used.has(k)) k++; f = { k, w, team: num(m.team, 0, 9) | 0 }; this.folk.set(w, f); f.name = clean(m.name) || tr('Friend'); this.sit(f, w); this.c.sound.ui('go'); this.c.buzz(30); if (this.c.ui.view !== 'room') this.c.ui.toast(tr`${f.name} is here`, 2600); }
     const was = JSON.stringify([f.name, f.seat, f.paint, f.tyre, f.ready, f.here, f.up, f.quit]), names = new Set(this.everybody().filter(q => q !== f).map(q => q.name)); let n = clean(m.name) || tr('Friend'); for (let i = 2; names.has(n); i++) n = `${Array.from(clean(m.name) || tr('Friend')).slice(0, 10).join('')} ${i}`; f.name = n; f.tyre = one(m.tyre, TYRE, 'medium'); f.paint = num(m.paint, 0, 9, 0) | 0; f.ready = !!m.ready && !this.busy; f.here = true; f.up = +m.up || 0; f.quit = +m.quit || 0; f.seen = Date.now();
     const t = num(m.team, 0, 9) | 0; if (t !== f.wish) { f.wish = t; if (t !== f.team && !this.locked) { const free = seatsOf(t).find(s => !this.everybody().some(q => q.seat === s)); if (free != null) { f.team = t; f.seat = free; this.seats.set(w, free); } } }
@@ -62,7 +62,7 @@ export class Mates {
   /** Teams stay as they are while a race runs and once a championship has begun. */
   get locked() { return this.busy || !!this.cup?.results.length; } get busy() { return !!this.run && this.run.phase !== 'end'; }
   /** What everybody has to know, sent whole each time, so nobody can miss a step. */
-  state() { const R = this.run, now = Date.now(); return { e: 'room', v: V, set: this.set, cup: this.cup, who: this.everybody().map(f => ({ k: f.k, name: f.name, seat: f.seat, paint: this.dye(f), tyre: f.tyre || 'medium', ready: f.ready ? 1 : 0, here: f === this.me || f.here ? 1 : 0 })), run: R && { id: R.id, phase: R.phase, t0: R.t0, go: R.go, o: R.o, rows: R.rows, best: R.best }, now }; }
+  state() { const R = this.run; return { e: 'room', v: V, set: this.set, cup: this.cup, who: this.everybody().map(f => ({ k: f.k, name: f.name, seat: f.seat, paint: this.dye(f), tyre: f.tyre || 'medium', ready: f.ready ? 1 : 0, here: f === this.me || f.here ? 1 : 0 })), run: R && { id: R.id, phase: R.phase, t0: R.t0, go: R.go, o: R.o, rows: R.rows, best: R.best } }; }
   /** Which of the ten liveries somebody brings along. It only shows on a car of the first team. */
   dye(f) { return f === this.me ? wearing() : f.paint || 0; }
   publish() { if (!this.host || !this.net) return; const s = this.state(); this.sent = Date.now(); this.take(JSON.parse(JSON.stringify(s)), 0); for (const [w, f] of this.folk) this.net.to(w)?.say({ ...s, you: f.k }); }
@@ -89,10 +89,11 @@ export class Mates {
   /* ---------- a guest ---------- */
   hello() { if (this.host || !this.net) return; const m = this.me; this.greeted = Date.now(); this.net.say({ e: 'me', v: V, name: m.name, team: m.team, paint: wearing(), tyre: m.tyre, ready: m.ready ? 1 : 0, up: m.up, quit: m.quit, facts: this.busy2 ? [this.room.run.id, ...this.myFacts()] : null }); }
   get busy2() { return !!this.room?.run && this.room.run.phase === 'go' && this.ran === this.room.run.id && !!this.c.race(); }
-  ping() { if (!this.host) this.net?.say({ e: 'time', a: Date.now() }); }
+  ping() { if (!this.host) this.net?.say({ e: 'time', a: this.mono() }); }
   news(m) {
     if (m.e === 'room') { if (m.v !== V) { this.c.ui.toast(tr('Your friend has another version of the game. Reload the page on both sides.'), 7000); return; } this.take(m, m.you); } else if (m.e === 'who') this.hello();
-    else if (m.e === 'time') { const now = Date.now(), trip = now - m.a; if (!(trip >= 0 && trip < 8000)) return; const q = this.sync; q.push({ trip, off: m.b + trip / 2 - now, at: now }); while (q.length > 12 || q[0].at < now - 9e4) q.shift(); this.goal = [...q].sort((a, b) => a.trip - b.trip)[0].off; if (!this.room?.run?.t0 || Math.abs(this.goal - this.off) > 400) this.off = this.goal; }
+    else if (m.e === 'time') { const now = this.mono(), trip = now - m.a; if (!(trip >= 0 && trip < 8000)) return; const q = this.sync, s = { trip, off: m.b + trip / 2 - now, at: now }, top = () => q.reduce((a, b) => b.trip < a.trip ? b : a); if (q.length && Math.abs(s.off - top().off) > (trip + top().trip) / 2 + 25) q.length = 0; q.push(s); while (q.length > 16 || q[0].at < now - 4e4) q.shift(); this.goal = top().off; if (!this.room?.run?.t0) this.off = this.goal; }   // the quickest answer knows the time best; one that cannot be true any more throws out the old ones
+    else if (m.e === 'hit') { if (m.id === this.room?.run?.id) this.struck(num(m.from, 0, SEAT) | 0, m); }
     else if (m.e === 'facts' && m.id === this.room?.run?.id) for (const f of m.f || []) this.apply(f[0], f.slice(1));
     else if (m.e === 'old') this.c.ui.toast(tr('Your friend has another version of the game. Reload the page on both sides.'), 7000); else if (m.e === 'full') { this.over(tr('That garage is full.')); } else if (m.e === 'bye') this.over(tr('The garage is closed.'));
   }
@@ -125,48 +126,61 @@ export class Mates {
     this.me.up = id; if (this.host) this.publish(); else this.hello(); return new Promise((ok, no) => { const look = () => { const R = this.room?.run; if (!this.live || !R || R.id !== id) { stop(); no(new Error('stopped')); return; } if (R.t0 && this.time() >= R.t0) { stop(); this.t0 = R.t0 + (SHOW + R.go) * 1000; ok(); return; } const late = this.waiting(); if (late) this.c.ui.load(1, late); }, h = setInterval(look, 60), stop = () => { clearInterval(h); this.gate = null; }; this.gate = look; look(); });
   }
   waiting() { return tr('Waiting for the others'); }
-  time() { const n = performance.now(), d = Date.now() - n; if (!(Math.abs(d - this.base) < 25)) this.base = d; return n + this.base + this.off; }
+  time() { return this.mono() + this.off; }
+  /** This device's own time: even, whatever happens to its clock on the wall, and only set anew after a sleep. */
+  mono() { const n = performance.now(), d = Date.now() - n; if (!(Math.abs(d - this.base) < 500)) { this.base = d; if (this.sync) this.sync.length = 0; } return n + this.base; }
   /** Seconds since the lamps went out, the same on every device; below zero before that. */
   clock() { return (this.time() - this.t0) / 1000; }
   get countdown() { return SHOW; }
 
   /* ---------- the race itself ---------- */
-  myFacts() { const m = this.c.me(); return [TYRE.indexOf(m.tyre), m.best ? Math.round(m.best * 1000) : 0, m.finT ? Math.round(m.finT * 1000) : 0, m.finLaps || 0, Math.round((m.torn || 0) * 10), 0]; }
-  /** What changes seldom: tyre, best lap, finish, a broken wing, out of the race. */
-  apply(seat, [tyre, best, finT, finLaps, torn, out]) {
-    const race = this.c.race(), id = local(num(seat, 0, SEAT) | 0); if (!race) return; if (id === 'me') { if (finT && !this.host) this.c.adopt(null, 0, 0, { t: finT / 1000, laps: finLaps }); return; } const r = race.cars[id]; if (!r || r.none) return; if (tyre >= 0 && TYRE[tyre] && !race.water) r.tyre = TYRE[tyre]; if (best) r.best = best / 1000; r.torn = Math.abs(torn) < 5 ? torn / 10 : 0; if (out) r.out = 1; if (finT && r.led !== false) { r.finT = finT / 1000; r.finLaps = finLaps; r.done = 1; if (!out) race.over = true; }
+  myFacts() { const m = this.c.me(); return [TYRE.indexOf(m.tyre), m.best ? Math.round(m.best * 1000) : 0, m.finT ? Math.round(m.finT * 1000) : 0, m.finLaps || 0, Math.round((m.torn || 0) * 10), 0, m.pen || 0]; }
+  /** What changes seldom: tyre, best lap, finish, a broken wing, out of the race, penalties. */
+  apply(seat, [tyre, best, finT, finLaps, torn, out, pen]) {
+    const race = this.c.race(), id = local(num(seat, 0, SEAT) | 0); if (!race) return; if (id === 'me') { if (finT && !this.host) this.c.adopt(null, 0, 0, { t: finT / 1000, laps: finLaps }); return; } const r = race.cars[id]; if (!r || r.none) return; if (tyre >= 0 && TYRE[tyre] && !race.water) r.tyre = TYRE[tyre]; if (best) r.best = best / 1000; r.torn = Math.abs(torn) < 5 ? torn / 10 : 0; if (out) r.out = 1; if (r.me && pen > (r.pen || 0)) { r.pen = num(pen, 0, 600); this.c.fined(r); } if (finT && r.led !== false) { r.finT = finT / 1000; r.finLaps = finLaps; r.done = 1; if (!out) { race.over = true; this.c.flagged(r.finT - (r.pen || 0)); } }
   }
   fact(seat, f) { const R = this.run, k = JSON.stringify(f), r = this.c.race()?.cars[local(seat)]; if (!R || !r?.led || R.said?.[seat] === k) return; (R.said ??= {})[seat] = k; this.apply(seat, f); }
   /** Once a picture while a race is on. */
   frame() {
     const race = this.c.race(), R = this.room?.run; if (!this.live || !race?.men || !R) return; const now = performance.now(), T = Date.now(), me = this.c.me(), t = race.clock;
-    if (!this.host) { this.off += Math.max(-.4, Math.min(.4, (this.goal ?? this.off) - this.off)); if (now - (this.seen || 0) > 1000) this.packet = now; this.seen = now; const still = now - (this.packet || now), quiet = still > SILENT; for (const r of race.cars) if (!r.none) this.hand(r, !quiet); if (still < 1000) this.told2 = false; else if (still > 6000 && !this.told2) { this.told2 = true; this.c.ui.toast(tr('The line is down. Trying to get back.'), 5000); } if (still > GONE) { this.over(tr('The garage is closed.')); return; } }
-    else for (const r of race.cars) if (r.me && !r.none) { r.net.at ||= now; if (r.led && now - r.net.at > SILENT) this.hand(r, false); }
-    if (now - (this.wrote2 || 0) < 48) return; this.wrote2 = now; const row = (seat, t, c, extra = 0) => [seat, Math.round(t * 1000), Math.round(c.prog * 100), Math.round(c.lat * 100), Math.round(c.v * 10), Math.round((c.vl || 0) * 10), Math.round((c.turn || 0) * 100), (c.brake ? 1 : 0) | extra];
-    if (!this.host) { this.net.now([this.ran, ...row(0, t, me).slice(1)]); const f = JSON.stringify(this.myFacts()); if (f !== this.wrote) { this.wrote = f; this.hello(); } return; }
-    const L = [this.ran, ...row(this.mine.seat, t, me)]; for (const r of race.cars) { if (r.none) continue; const s = seatOf(r.id), n = r.net; if (r.led) L.push(...row(s, n.t, n, r.wing ? 128 : 0)); else L.push(...row(s, t, { prog: r.prog, lat: r.lat, v: r.v, vl: r.vy, turn: r.drift, brake: r.brake }, (r.me ? 2 : 0) | r.bad << 2 | (r.flagT > 0 && r.bad ? 32 : 0) | (r.gone ? 64 : 0) | (r.wing ? 128 : 0))); }
-    for (const w of this.folk.keys()) this.net.to(w)?.now(L); if (T - (this.factT || 0) > 400) { this.factT = T; const F = []; for (const r of race.cars) { if (r.none) continue; const f = [TYRE.indexOf(r.tyre), r.best < 1e8 ? Math.round(r.best * 1000) : 0, r.finT ? Math.round(r.finT * 1000) : 0, r.finLaps || 0, Math.round((r.torn || 0) * 10), r.out ? 1 : 0], k = JSON.stringify(f), s = seatOf(r.id); if (this.facts[s] !== k || T - (this.factAll || 0) > 3000) { this.facts[s] = k; F.push([s, ...f]); } } { const s = this.mine.seat, f = this.myFacts(), k = JSON.stringify(f); if (this.facts[s] !== k || T - (this.factAll || 0) > 3000) { this.facts[s] = k; F.push([s, ...f]); } } if (T - (this.factAll || 0) > 3000) this.factAll = T; if (F.length) for (const w of this.folk.keys()) this.net.to(w)?.say({ e: 'facts', id: this.ran, f: F }); }
+    if (!this.host) { { const d = (this.goal ?? this.off) - this.off, m = Math.max(.3, Math.abs(d) * .03); this.off += Math.max(-m, Math.min(m, d)); } if (now - (this.seen || 0) > 1000) this.packet = now; this.seen = now; const still = now - (this.packet || now), quiet = still > SILENT; for (const r of race.cars) if (!r.none) this.hand(r, !quiet); if (still < 1000) this.told2 = false; else if (still > 6000 && !this.told2) { this.told2 = true; this.c.ui.toast(tr('The line is down. Trying to get back.'), 5000); } if (still > GONE) { this.over(tr('The garage is closed.')); return; } }
+    else { const slept = now - (this.seen || 0) > 1000; this.seen = now; for (const r of race.cars) if (r.me && !r.none) { if (slept) r.net.at = now; r.net.at ||= now; if (r.led && now - r.net.at > SILENT) this.hand(r, false); } }
+    if (now - (this.wrote2 || 0) < 30) return; this.wrote2 = now; this.turn = !this.turn; const row = (seat, t, c, extra = 0) => [seat, Math.round(t * 1000), Math.round(c.prog * 100), Math.round(c.lat * 100), Math.round(c.v * 100), Math.round((c.vl || 0) * 100), Math.round((c.turn || 0) * 100), (c.brake ? 1 : 0) | extra];
+    if (!this.host) { this.net.now([this.ran, ...row(0, t, me, now - (this.woke || -1e9) < 1500 ? 2 : 0).slice(1)]); const f = JSON.stringify(this.myFacts()); if (f !== this.wrote) { this.wrote = f; this.hello(); } return; }
+    const L = [this.ran, ...row(this.mine.seat, t, me)], F = []; for (const r of race.cars) { if (r.none) continue; const s = seatOf(r.id), n = r.net; if (r.led) L.push(...row(s, n.t, n, r.wing ? 128 : 0)); else (r.me ? L : F).push(...row(s, t, { prog: r.prog, lat: r.lat, v: r.v, vl: r.vy, turn: r.drift, brake: r.brake }, (r.me ? 2 : 0) | r.bad << 2 | (r.flagT > 0 && r.bad ? 32 : 0) | (r.gone ? 64 : 0) | (r.wing ? 128 : 0))); }
+    const all = [...L, ...F]; for (const w of this.folk.keys()) { const q = this.net.to(w); q?.now(this.turn && q.direct ? L : all); } if (T - (this.factT || 0) > 90)   // friends thirty times a second, the rest of the field fifteen
+    { this.factT = T; const F = []; for (const r of race.cars) { if (r.none) continue; const f = [TYRE.indexOf(r.tyre), r.best < 1e8 ? Math.round(r.best * 1000) : 0, r.finT ? Math.round(r.finT * 1000) : 0, r.finLaps || 0, Math.round((r.torn || 0) * 10), r.out ? 1 : 0, r.pen || 0], k = JSON.stringify(f), s = seatOf(r.id); if (this.facts[s] !== k || T - (this.factAll || 0) > 3000) { this.facts[s] = k; F.push([s, ...f]); } } { const s = this.mine.seat, f = this.myFacts(), k = JSON.stringify(f); if (this.facts[s] !== k || T - (this.factAll || 0) > 3000) { this.facts[s] = k; F.push([s, ...f]); } } if (T - (this.factAll || 0) > 3000) this.factAll = T; if (F.length) for (const w of this.folk.keys()) this.net.to(w)?.say({ e: 'facts', id: this.ran, f: F }); }
     // Everybody home, or the last one has had long enough.
     const men = race.cars.filter(r => r.me && !r.none), first = Math.min(...[me, ...men].map(q => q.finT || 1e9)); if ((me.finT && men.every(r => r.done) && t > Math.max(me.finT, ...men.map(r => r.finT)) + 5) || (first < 1e8 && t > first + LATE)) this.settle();
   }
   /** Who moves this car: the reports from its driver, or the car itself while nobody can be heard. */
   hand(r, led) { if (r.led === led) return; r.led = led; if (!led) r.awake(); }
-  report(r, [t, prog, lat, v, vl, turn, bits]) { const n = r.net, at = t / 1000, V0 = v / 10; if (!(Number.isFinite(at + prog + lat + v + vl + turn)) || (at <= n.t && n.t - at < 5)) return false; const d = at - n.t; n.a = d > .015 && d < 2 && n.at ? (V0 - n.v) / d * .5 + (n.a || 0) * .5 : 0; Object.assign(n, { t: at, prog: prog / 100, lat: num(lat / 100, -60, 60), v: num(V0, 0, 110), vl: num(vl / 10, -15, 15), turn: turn / 100, brake: bits & 1, bad: bits >> 2 & 7, flag: bits >> 5 & 1, gone: bits >> 6 & 1, wing: !!(bits & 128), at: performance.now() }); return true; }
-  /** A friend's own car, told to the one who keeps the race. */
-  told(w, a) { const f = this.folk.get(w), race = this.c.race(); if (!f || !race?.men || a[1] !== this.ran) return; const r = race.cars[local(f.seat)]; if (!r || r.none || !r.me) return; if (!r.led && Math.abs(a[3] / 100 - r.prog) > 80 && race.clock > 3) return; if (!this.report(r, a.slice(2))) return; r.net.bad = 0; this.hand(r, true); }
+  report(r, [t, prog, lat, v, vl, turn, bits]) { return Number.isFinite(t + prog + lat + v + vl + turn) && r.hear({ t: t / 1000, prog: prog / 100, lat: num(lat / 100, -60, 60), v: num(v / 100, 0, 110), vl: num(vl / 100, -15, 15), turn: turn / 100, brake: bits & 1, bad: r.me ? 0 : bits >> 2 & 7, flag: bits >> 5 & 1, gone: bits >> 6 & 1, wing: !!(bits & 128) }, performance.now()); }
+  /** A friend's own car, told to the one who keeps the race. The driver always knows best, except just after a sleep: then the car is where it was seen to drive meanwhile, and its driver is told. */
+  told(w, a) { const f = this.folk.get(w), race = this.c.race(); if (!f || !race?.men || a[1] !== this.ran) return; const r = race.cars[local(f.seat)]; if (!r || r.none || !r.me) return; if (!r.led && a[8] & 2) return; if (this.report(r, a.slice(2))) this.hand(r, true); }
   /** The whole field, told to a guest. */
   field(a) {
     const race = this.c.race(); if (a[1] !== this.ran || !race?.men || !this.t0) return; this.packet = performance.now(); for (let i = 2; i + 8 <= a.length; i += 8) this.car(race, a.slice(i, i + 8));
   }
-  car(race, q) { const id = local(num(q[0], 0, SEAT) | 0); if (id === 'me') { if (q[7] & 2) { const p = q[2] / 100 + q[4] / 10 * num(race.clock - q[1] / 1000, 0, 1), m = this.c.me(); if (Math.abs(p - m.prog) > 60) this.c.adopt(p, q[3] / 100, q[4] / 10); } return; } const r = race.cars[id]; if (r && !r.none) this.report(r, q.slice(1)); }
+  car(race, q) { const id = local(num(q[0], 0, SEAT) | 0); if (id === 'me') { if (q[7] & 2 && performance.now() - (this.woke || -1e9) < 1500) { this.woke = 0; const p = q[2] / 100 + q[4] / 100 * num(race.clock - q[1] / 1000, 0, 1), m = this.c.me(); if (Math.abs(p - m.prog) > 60) this.c.adopt(p, q[3] / 100, q[4] / 100); } return; } const r = race.cars[id]; if (r && !r.none) this.report(r, q.slice(1)); }
+  /** This device was away for a moment and has just put its car back on the road by guessing. */
+  slept(race) { this.woke = performance.now(); for (const r of race.cars) r.snap = true; }
+  /** Two cars have touched, as seen here. k: 't' nose to tail, 's' side by side; h: how hard. The other one is told, so that both feel the same knock. */
+  hit(r, k, h) { if (!this.live || !this.mine) return; const m = { e: 'hit', id: this.ran, from: this.mine.seat, to: seatOf(r.id), k, h: Math.round(h * 10) / 10 }; if (this.host) this.net.to(this.at(m.to))?.say(m); else this.net.say(m); }
+  /** The line to whoever sits in this car. */
+  at(seat) { for (const [w, f] of this.folk) if (f.seat === seat) return w; return null; }
+  struck(from, m, w) {
+    const race = this.c.race(), to = num(m.to, 0, SEAT) | 0, k = m.k === 't' ? 't' : 's', h = num(m.h, 0, 60); if (!race || !this.live) return; if (to === this.mine.seat) { const r = race.cars[local(from)]; if (r && !r.none) this.c.struck(r, k, h); return; }
+    if (!this.host) return; const r = race.cars[local(to)]; if (!r || r.none) return; if (r.me) { const q = this.at(to); if (q && q !== w) this.net.to(q)?.say({ e: 'hit', id: this.ran, from, to, k, h }); } else if (k === 't' && h > 13 && r.v > 14 && !r.bad) r.spinOut();
+  }
   /** Leaves this race and lets the car drive on alone. The one who keeps the race ends it for everybody. */
   quit() { this.live = false; if (this.host) { this.run = null; this.ran = 0; for (const f of this.everybody()) f.ready = false; this.publish(); } else { this.me.quit = this.ran; this.me.up = 0; this.hello(); } this.show(); }
 
   /* ---------- time that passes without a picture ---------- */
   beat() {
     if (!this.net) return; const now = Date.now(); if (this.host) { if (now - (this.sent || 0) > 2000) this.publish(); for (const [w, f] of this.folk) if (!f.here && now - f.gone > (this.busy || this.cup ? 6e5 : 4e4)) { this.folk.delete(w); this.publish(); }
-      const R = this.run; if (R?.phase === 'load' && this.me.up === R.id) { const men = [...this.folk.values()].filter(f => f.seat in R.o.men && f.here && f.quit !== R.id); R.mine ??= now; if (men.every(f => f.up === R.id) || now - R.mine > 45000) { R.phase = 'go'; R.t0 = now + 1300; this.publish(); } } }
-    else { if (this.net.live && now - (this.greeted || 0) > (this.busy2 ? 1500 : 2000)) this.hello(); if (this.net.live && now - (this.pinged || 0) > 7000) { this.pinged = now; this.ping(); } }
+      const R = this.run; if (R?.phase === 'load' && this.me.up === R.id) { const men = [...this.folk.values()].filter(f => f.seat in R.o.men && f.here && f.quit !== R.id); R.mine ??= now; if (men.every(f => f.up === R.id) || now - R.mine > 45000) { R.phase = 'go'; R.t0 = this.mono() + 1300; this.publish(); } } }
+    else { if (this.net.live && now - (this.greeted || 0) > (this.busy2 ? 1500 : 2000)) this.hello(); if (this.net.live && now - (this.pinged || 0) > 2000) { this.pinged = now; this.ping(); } }
     if (this.c.ui.view === 'room') this.paint();
   }
   /** Back in front of the player after the page was hidden: the lines may be dead without knowing it. */

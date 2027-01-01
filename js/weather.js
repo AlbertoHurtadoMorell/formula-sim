@@ -77,14 +77,17 @@ export class Splash {
 
 /** A thunderstorm: a flash that lights the whole valley, sometimes a bolt you can see, and thunder when the sound gets here. */
 export class Storm {
-  constructor(scene, calm) { this.calm = calm; this.next = 5 + Math.random() * 9; this.t = 9; this.light = 0; this.late = []; const g = this.g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(90 * 18), 3)); this.m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 9.6, 12), fog: false, side: THREE.DoubleSide, transparent: true, depthWrite: false })); this.m.frustumCulled = false; this.m.visible = false; this.m.renderOrder = -2; scene.add(this.m); }
+  constructor(scene, calm) { this.calm = calm; this.rnd = Math.random; this.next = 5 + Math.random() * 9; this.t = 9; this.light = 0; this.late = []; const g = this.g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(90 * 18), 3)); this.m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 9.6, 12), fog: false, side: THREE.DoubleSide, transparent: true, depthWrite: false })); this.m.frustumCulled = false; this.m.visible = false; this.m.renderOrder = -2; scene.add(this.m); }
+  /** Among friends the same storm for everybody: the lightning strikes by the race clock, in an order that the number of the race decides. */
+  share(id) { let s = id >>> 0; this.rnd = id ? () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; } : Math.random; this.next = 5 + this.rnd() * 9; this.clock = id ? 0 : null; }
   bolt(car, far) {
     const a = car.yaw + (Math.random() - .5) * 1.5, P = this.g.attributes.position, s = Math.sin(a), c = Math.cos(a), X = car.x - s * far, Z = car.z - c * far, H = 520 + Math.random() * 260; let n = 0; const seg = (x0, y0, x1, y1, w) => { if (n + 6 > P.count) return; const A = (x, y) => P.setXYZ(n++, X + c * x, car.y + y, Z - s * x); A(x0 - w, y0); A(x0 + w, y0); A(x1 + w, y1); A(x0 - w, y0); A(x1 + w, y1); A(x1 - w, y1); };
     const run = (x, y, w, lean, end) => { while (y > end) { const d = 14 + Math.random() * 34, x1 = x + (Math.random() - .5) * d * 1.5 + lean * d; seg(x, y, x1, y - d, w); if (w > 1.2 && Math.random() < .22) run(x1, y - d, w * .42, (Math.random() - .5) * 2.2, y - d - 60 - Math.random() * 160); x = x1; y -= d; } }; run(0, H, 1.5 + far / 900, 0, -20); this.g.setDrawRange(0, n); P.needsUpdate = true;
   }
   /** Returns how much brighter everything is this instant; boom(k, loud) plays the thunder. */
-  update(dt, car, boom) {
-    if ((this.next -= dt) < 0) { const far = 500 + Math.random() ** 1.4 * 3600; this.next = 9 + Math.random() * 20; this.t = 0; this.far = far; this.pow = Math.min(1, 900 / far + .25); this.late.push([far / 343, this.pow]); if (Math.random() < .7 && far < 2600) { this.bolt(car, Math.max(900, far)); this.show = 1; } else this.show = 0; }
+  update(dt, car, boom, clock) {
+    if (this.clock != null) { const d = Math.max(0, (clock || 0) - this.clock); this.clock += d; this.next -= d; } else this.next -= dt;
+    if (this.next < 0) { const far = 500 + this.rnd() ** 1.4 * 3600; this.next = Math.max(this.next, -1) + 9 + this.rnd() * 20; this.t = 0; this.far = far; this.pow = Math.min(1, 900 / far + .25); this.late.push([far / 343, this.pow]); if (this.rnd() < .7 && far < 2600) { this.bolt(car, Math.max(900, far)); this.show = 1; } else this.show = 0; }
     this.t += dt; const t = this.t, f = t < .9 ? Math.max(Math.exp(-t * 22), t > .13 ? .75 * Math.exp(-(t - .13) * 16) : 0, t > .31 ? .5 * Math.exp(-(t - .31) * 7) : 0) : 0; this.light = f * (this.pow || 0) * (this.calm ? .25 : 1); this.m.visible = !!this.show && t < .45; if (this.m.visible) this.m.material.opacity = Math.min(1, f * 1.6);
     for (let i = this.late.length; i--;) if ((this.late[i][0] -= dt) < 0) boom(this.late.splice(i, 1)[0][1]); return this.light;
   }
@@ -114,5 +117,5 @@ export class Front {
   constructor() { this.p = 0; this.set(front(NOW.live.kind, 0)); }
   set(f) { Object.assign(this, f); blend(f.k); NOW.fall = f.fall; NOW.now = sheen(f.water) * (f.water < .06 ? f.water / .06 : 1); }
   /** Eases towards the weather of this moment in the race, so a rewind never makes the sky jump. */
-  update(dt, p) { this.p += (p - this.p) * Math.min(1, dt * .8); this.set(front(NOW.live.kind, this.p)); return this; }
+  update(dt, p, now) { this.p = now ? p : this.p + (p - this.p) * Math.min(1, dt * .8); this.set(front(NOW.live.kind, this.p)); return this; }
 }
